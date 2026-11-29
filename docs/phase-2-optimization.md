@@ -185,6 +185,24 @@ into 4-hour extensions, which is much harder to schedule: if no complete week
 is found the status says so, and the gaps are listed. The exact model
 (`tools/feasibility_cpsat.py`) honors the cap too.
 
+### Medic and Scale marks on the schedule output (added 2026-11-29)
+
+The exported schedule (Excel workbook and its preview), the in-app week view
+and the printed publication mark one Medic and one Scale for every shift of
+every day, so coverage of both roles can be checked at a glance: the Medic's
+day cell is **blue**, and the Scale's shift code gets a **"-"** (`1-`, `2-`,
+`3-`, `12A-`, `12P-`). `shiftRoleHolders` picks, among the regular staff on the
+shift who hold the qualification (never the supervisor post or a trainee),
+whoever covers the whole shift, then someone assigned that position, then
+someone not already holding the other role, then one at random; the random
+pick is the same every time for that week, so a re-export does not change.
+When one dual-qualified person is the only holder of both roles, that cell is
+blue and carries the "-". When a role is covered in two halves by 4-hour
+extensions, both halves are marked; a role nobody covers shows no mark. Blue
+takes precedence over the off-shift, unusual-hours and overtime colors; a
+conflict with leave or training stays red. The name column stays blue for
+everyone Medical-qualified, as before.
+
 ### Shift overlapping a carried-over shift (Settings, added 2026-11-29)
 
 Work from last week can run into this week (for example Saturday's night shift
@@ -445,6 +463,8 @@ server. Chromium (Google Chrome for Testing 153, headless), final code after the
   now stops a run and stages the best week for approval.
 - Settings → Rules: the overtime cap (8 h selected) and *Allow both* for
   carried-over overlaps are selectable and saved; defaults restored.
+- The Excel preview shows one blue Medic cell and one "-" Scale mark per
+  shift per day.
 
 The step-by-step report is in
 [acceptance/2026-11-29-chromium.json](acceptance/2026-11-29-chromium.json).
@@ -470,7 +490,7 @@ It writes `report.json` and screenshots.
 ## 8. Tests
 
 Full suite on the final code after the 2026-11-29 decisions (Node 22):
-**410 tests, 410 passed, 0 failed** (including the golden snapshot: 31/31
+**415 tests, 415 passed, 0 failed** (including the golden snapshot: 31/31
 schedules identical; its stored quality values were re-recorded for the new
 overtime-distribution default). New tests
 (`test-phase2-optimization.js`, run in CI) cover every defect in §2: carry-in
@@ -478,7 +498,7 @@ kept fixed, floor with carry-in, locks and exclusions, neutral preference
 inheriting the default, `offerBound`, pool ordering independence and
 validation ranking, reproducibility, never worse than autofill, explanations
 and proof scope, locks and exclusions preserved through rebuilds, the
-shortfall rebuild, the proof at the overtime floor (current roster, exact 48-hour week), the overtime cap (rule, waiver, ceilings, search) and both carried-over overlap settings, and `explainRanking`. The calendar-pattern test was
+shortfall rebuild, the proof at the overtime floor (current roster, exact 48-hour week), the overtime cap (rule, waiver, ceilings, search) and both carried-over overlap settings, and `explainRanking`; `test-excel-export.js` and `test-publication.js` cover the Medic and Scale marks (one per shift, assigned positions first, distinct people, split coverage, supervisor post and trainees excluded, stable picks, the current roster's exact week, the printed publication). The calendar-pattern test was
 rewritten for calendar semantics; the optimizer UI tests (pause, resume,
 cancel, stale and replaced runs, commit and overtime staging, validator
 rejection, Use best now, idle finish, canonical best, choosing a listed week)

@@ -4949,13 +4949,63 @@ function createPublicationRepository(io) {
       });
     }};
 }
+// For printed and exported schedules: one Medic and one Scale per shift, so a
+// manager can check both roles at a glance. Among the regular staff on the
+// shift who hold the qualification (not the supervisor post, not trainees),
+// the pick reaches furthest through the shift (whoever covers all of it), then
+// prefers someone assigned that position, then someone not already holding the
+// other role, then a pick that is random but the same every time for that week.
+// When nobody covers the whole shift (a 4-hour extension), each part's holder
+// is listed; hours nobody qualified covers get no one.
+function shiftRoleHolders({ employees = [], schedule = {}, extShifts = [], handoffs = [], weekStart = "" }) {
+  const byId = new Map(employees.map(e => [e.id, e]));
+  const intervals = collectCoverageIntervals(schedule, withoutCarryIn(extShifts), handoffs);
+  const pick = (pool, seed) => { let h = 2166136261; for (let i = 0; i < seed.length; i++) { h ^= seed.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return [...pool].sort((a, b) => String(a.employeeId).localeCompare(String(b.employeeId)))[(h >>> 0) % pool.length]; };
+  const out = [];
+  for (const { day, shiftId } of ALL_SLOTS) {
+    const span = shiftInterval(day, shiftId), rows = schedule[cellKey(day, shiftId)] || [];
+    const supervisors = new Set(rows.filter(a => a.position === "Supervisor").map(a => a.employeeId));
+    const segmentsFor = role => {
+      const by = new Map();
+      for (const i of intervals) {
+        const emp = byId.get(i.employeeId);
+        if (!emp || emp.inTraining || i.position === "Supervisor" || supervisors.has(emp.id) || !(emp.qualifications || []).includes(role)) continue;
+        const start = Math.max(span.start, i.start), end = Math.min(span.end, i.end);
+        if (end > start) by.set(emp.id, [...(by.get(emp.id) || []), { start, end }]);
+      }
+      return [...by].map(([employeeId, list]) => ({ employeeId, segments: mergeWorkBlocks(list.map(x => ({ ...x }))) }));
+    };
+    const roles = ["Scale", "Medical"].map(role => ({ role, people: segmentsFor(role) })).sort((a, b) => a.people.length - b.people.length);
+    const held = new Set();
+    for (const { role, people } of roles) {
+      for (let t = span.start; t < span.end;) {
+        const options = people.flatMap(p => p.segments.filter(sg => sg.start <= t && sg.end > t).map(sg => ({ employeeId: p.employeeId, reach: sg.end })));
+        if (!options.length) { const next = Math.min(...people.flatMap(p => p.segments.map(sg => sg.start)).filter(x => x > t)); if (!Number.isFinite(next)) break; t = next; continue; }
+        let pool = options.filter(o => o.reach === Math.max(...options.map(x => x.reach)));
+        const assigned = pool.filter(o => rows.some(a => a.employeeId === o.employeeId && a.position === role));
+        if (assigned.length) pool = assigned;
+        const fresh = pool.filter(o => !held.has(o.employeeId));
+        if (fresh.length) pool = fresh;
+        const chosen = pick(pool, [weekStart, day, shiftId, role, t].join("|"));
+        out.push({ day, shiftId, role, employeeId: chosen.employeeId, start: t, end: chosen.reach });
+        t = chosen.reach;
+      }
+      for (const h of out) if (h.day === day && h.shiftId === shiftId && h.role === role) held.add(h.employeeId);
+    }
+  }
+  return out;
+}
 function publicationRows(snapshot) {
   const intervals=collectCoverageIntervals(snapshot.schedule,snapshot.extShifts,snapshot.handoffs);
   const credits=buildPtoCredits(snapshot.employees,snapshot.timeOffReqs,snapshot.weekStart);
+  const holders=shiftRoleHolders({employees:snapshot.employees,schedule:snapshot.schedule,extShifts:snapshot.extShifts,handoffs:snapshot.handoffs,weekStart:snapshot.weekStart});
+  const holds=(emp,role,i)=>holders.some(h=>h.role===role && h.employeeId===emp.id && intervalsOverlap(h,i));
   return snapshot.employees.map(emp=>({employeeId:emp.id,name:emp.name,employmentType:emp.employmentType,
     ...weeklyEmployeeHours(emp,snapshot.schedule,snapshot.extShifts,snapshot.handoffs,credits.hoursByEmployee),
     days:DAYS.map((day,index)=>({day,date:weekDatesISO(snapshot.weekStart)[index],ptoHours:credits.byEmployee[emp.id]?.byDate?.[weekDatesISO(snapshot.weekStart)[index]] || 0,
       duties:intervals.filter(i=>i.employeeId===emp.id && Math.max(0,Math.min(6,Math.floor(i.start/24)))===index).map(i=>({start:i.start,end:i.end,
+        code:scheduleExportDutyLabel(i)+(holds(emp,"Scale",i)?"-":""),medic:holds(emp,"Medical",i),scale:holds(emp,"Scale",i),
         text:`${formatCoverageTime(i.start,day)}–${formatCoverageTime(i.end,day)} · ${i.position || (emp.qualifications || []).join("/")}${i.source==="extended" ? " · Extended" : i.source==="handoff" ? " · Handoff" : ""}`}))}))}));
 }
 // One presentation model owns both the Excel preview and downloaded workbook.
@@ -4992,6 +5042,8 @@ function buildScheduleExportModel(input, generatedOn = localISODate(new Date()))
   const monthDate = iso => new Date(iso + 'T12:00:00Z').toLocaleDateString('en-US', {month:'short',day:'numeric',timeZone:'UTC'});
   const intervals = collectCoverageIntervals(schedule, extShifts, handoffs);
   const accounting = buildWeeklyAccounting(employees, schedule, extShifts, handoffs, timeOffReqs, weekStart);
+  // One Medic (blue day) and one Scale ("-" after the code) per shift.
+  const holders = shiftRoleHolders({ employees, schedule, extShifts, handoffs, weekStart });
   const cell = (value, fill = C.body, extra = {}) => ({value, fill, ...extra});
   const row = (cells, height = 23) => ({cells, height});
   const shortName = emp => { const words = String(emp.name || emp.id).trim().split(/\s+/); return words.length > 1 ? `${words[0][0]}. ${words.slice(1).join(' ')}` : words[0]; };
@@ -5020,9 +5072,8 @@ function buildScheduleExportModel(input, generatedOn = localISODate(new Date()))
       const parts = dayDuties.map(d => {
         const startDay = Math.floor(d.start / 24);
         const outside = startDay < 0 ? 'Prev Sat: ' : startDay > 6 ? 'Next Sun: ' : '';
-        const scale = d.parts.some(p => p.position === 'Scale') || DAYS.some(day => SHIFTS.some(shift =>
-          intervalsOverlap(d,shiftInterval(day,shift.id)) && (schedule[cellKey(day,shift.id)] || []).some(a => a.employeeId === emp.id && a.position === 'Scale')));
-        return outside + scheduleExportDutyLabel(d) + (scale ? '-Scale' : '');
+        const scale = holders.some(h => h.role === 'Scale' && h.employeeId === emp.id && intervalsOverlap(h, d));
+        return outside + scheduleExportDutyLabel(d) + (scale ? '-' : '');
       });
       const calendarSpan = {start:di*24,end:(di+1)*24};
       const dayLeave = leave.filter(l => intervalsOverlap(l, calendarSpan));
@@ -5039,7 +5090,11 @@ function buildScheduleExportModel(input, generatedOn = localISODate(new Date()))
       const offShift = own.some(i => i.source === 'regular' && Math.floor(i.start/24) === di &&
         i.start % 24 !== {first:6,second:14,third:22}[primary]);
       const unusual = dayDuties.some(d => !['1','2','3','12A','12P','1+2','2+3'].includes(scheduleExportDutyLabel(d)) || d.start < 0 || d.start >= 168);
-      const fill = conflict || offShift || unusual ? C.attention : dayDuties.some(d => d.overtime) ? C.overtime : dayLeave.length ? C.leave : C.body;
+      const medic = dayDuties.some(d => holders.some(h => h.role === 'Medical' && h.employeeId === emp.id && intervalsOverlap(h, d)));
+      // A conflict with leave or training stays red; otherwise the shift's medic
+      // shows blue (over the off-shift, unusual-hours and overtime colors), so
+      // both roles can be checked at a glance.
+      const fill = conflict ? C.attention : medic ? C.medical : offShift || unusual ? C.attention : dayDuties.some(d => d.overtime) ? C.overtime : dayLeave.length ? C.leave : C.body;
       return cell([...new Set(parts)].join('\n') || 'x', fill);
     });
     const rank = SHIFTS.findIndex(s => s.id === primary);
@@ -5062,8 +5117,8 @@ function buildScheduleExportModel(input, generatedOn = localISODate(new Date()))
   main.push(row([cell('Any changes to this schedule must be approved by a Supervisor in advance.',C.overtime,{span:9,bold:true})],24));
   main.push(row([cell('',C.white,{span:9})],12));
   main.push(row([cell('Medical',C.medical,{span:2}),cell('Overtime',C.overtime,{span:2}),cell('Attention',C.attention,{span:2}),cell('Requested Off',C.leave,{span:3})],22));
-  main.push(row([cell('1 = 6A–2P   •   2 = 2P–10P   •   3 = 10P–6A   •   12A = 6A–6P   •   12P = 6P–6A',C.white,{span:9})],21));
-  main.push(row([cell('Hours = worked hours; PTO is separate. Yellow = duty exceeding 40 weekly work hours. Overnight duty is shown on its start day.',C.white,{span:9})],24));
+  main.push(row([cell('1 = 6A–2P   •   2 = 2P–10P   •   3 = 10P–6A   •   12A = 6A–6P   •   12P = 6P–6A   •   1- = that shift\'s Scale',C.white,{span:9})],21));
+  main.push(row([cell('Blue day = that shift\'s Medic (blue name = Medical qualified). Yellow = duty past 40 weekly work hours. Hours = worked hours; PTO is separate. Overnight duty is shown on its start day.',C.white,{span:9})],36));
   const summary = [row(['Employee','Type','Qualifications','Work hours','PTO hours','Total credit','OT hours','Status'].map(v => cell(v,C.header,{bold:true})),30)];
   for (const r of employeeRows) summary.push(row([
     cell(r.emp.name,C.body,{align:'Left'}),cell(r.emp.employmentType || ''),cell((r.emp.qualifications || []).join(', ')),
@@ -5104,11 +5159,11 @@ function publicationPrintHtml(record, approvals=record.approvals) {
   const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const rows=publicationRows(record.snapshot);
   return `<!doctype html><html><head><meta charset="utf-8"><title>Published schedule ${esc(record.snapshot.weekStart)}</title>
-<style>body{font:11px Arial,sans-serif;color:#111;margin:16px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #bbb;padding:5px;vertical-align:top}th{background:#eee}thead{display:table-header-group}tr{break-inside:avoid}small{color:#555}@page{size:landscape;margin:10mm}</style></head><body>
+<style>body{font:11px Arial,sans-serif;color:#111;margin:16px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #bbb;padding:5px;vertical-align:top}th{background:#eee}thead{display:table-header-group}tr{break-inside:avoid}small{color:#555}td.medic{background:#B8CCE4;-webkit-print-color-adjust:exact;print-color-adjust:exact}@page{size:landscape;margin:10mm}</style></head><body>
 <h1>Published weekly schedule — ${esc(record.snapshot.weekStart)}</h1><p>Published by ${esc(record.publishedBy)} · ${esc(record.publishedAt)} · Record ${esc(record.id)}</p>
 <table><thead><tr><th>Employee</th>${DAYS.map((d,i)=>`<th>${esc(d)}<br>${esc(weekDatesISO(record.snapshot.weekStart)[i])}</th>`).join('')}<th>Work</th><th>PTO</th><th>Credit</th></tr></thead><tbody>
-${rows.map(r=>`<tr><td><strong>${esc(r.name)}</strong><br><small>${esc(r.employmentType)}${r.workedHours===0?' · Not scheduled':''}</small></td>${r.days.map(d=>`<td>${d.duties.map(i=>esc(i.text)).join('<br>') || '—'}${d.ptoHours?`<br>PTO ${esc(d.ptoHours)}h`:''}</td>`).join('')}<td>${esc(r.workedHours)}h</td><td>${esc(r.ptoHours)}h</td><td>${esc(r.creditedHours)}h</td></tr>`).join('')}
-</tbody></table><p>Times are local. (+1d) means the duty ends the following day. PTO provides paid credit, not staffing coverage. All roster employees are listed.</p></body></html>`;
+${rows.map(r=>`<tr><td><strong>${esc(r.name)}</strong><br><small>${esc(r.employmentType)}${r.workedHours===0?' · Not scheduled':''}</small></td>${r.days.map(d=>`<td${d.duties.some(i=>i.medic)?' class="medic"':''}>${d.duties.map(i=>`<strong>${esc(i.code)}</strong> ${esc(i.text)}`).join('<br>') || '—'}${d.ptoHours?`<br>PTO ${esc(d.ptoHours)}h`:''}</td>`).join('')}<td>${esc(r.workedHours)}h</td><td>${esc(r.ptoHours)}h</td><td>${esc(r.creditedHours)}h</td></tr>`).join('')}
+</tbody></table><p>Blue = that shift's Medic. A "-" after the shift code (1-, 2-, 3-, 12A-, 12P-) = that shift's Scale. Times are local. (+1d) means the duty ends the following day. PTO provides paid credit, not staffing coverage. All roster employees are listed.</p></body></html>`;
 }
 
 function buildCompletionDiagnostics(schedule,employees,cfg={},options={}) {
@@ -14725,7 +14780,7 @@ function WeekPreviewModal({ entries, index, onIndex, onClose, onUse, appliedId, 
     document.addEventListener("keydown", key); return () => document.removeEventListener("keydown", key);
   }, [index, entries.length]);
   const C = SCHEDULE_EXPORT_COLORS;
-  const tint = fill => fill === C.overtime ? "var(--ss-warning-dim)" : fill === C.attention ? "var(--ss-danger-dim)" : "transparent";
+  const tint = fill => fill === C.overtime ? "var(--ss-warning-dim)" : fill === C.attention ? "var(--ss-danger-dim)" : fill === C.medical ? "rgba(120,160,225,0.32)" : "transparent";
   const cellStyle = { padding: "5px 6px", borderTop: "1px solid var(--ss-border)", fontSize: 12, whiteSpace: "pre-line", textAlign: "center", fontVariantNumeric: "tabular-nums" };
   return (
     <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.7)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, padding: 16 }}>
@@ -14757,7 +14812,7 @@ function WeekPreviewModal({ entries, index, onIndex, onClose, onUse, appliedId, 
               </tr>))}
             </tbody>
           </table>}
-          <p style={{ fontSize: 11, color: "var(--ss-text-dim)", margin: "4px 0 12px" }}>1, 2, 3 = first, second, third shift · 12A / 12P = 12-hour day / night · amber = overtime · red = needs attention (unusual hours or a conflict).</p>
+          <p style={{ fontSize: 11, color: "var(--ss-text-dim)", margin: "4px 0 12px" }}>1, 2, 3 = first, second, third shift · 12A / 12P = 12-hour day / night · 1- = that shift's Scale · blue = that shift's Medic · amber = overtime · red = needs attention (unusual hours or a conflict).</p>
         </div>
         <div style={{ padding: "12px 20px", borderTop: "1px solid var(--ss-border)", display: "flex", gap: 8, justifyContent: "space-between", flexWrap: "wrap" }}>
           <div style={{ display: "flex", gap: 8 }}>

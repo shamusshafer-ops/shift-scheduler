@@ -70,6 +70,9 @@ Employee objects include: qualifications, employmentType, unavailableDays, block
 - `UnderHoursBanner` — warns when full-time employees are under 40h
 - `ThemeCtx` — dark/light theme provider
 
+### Schedule output
+The Excel export (`buildScheduleExportModel`), its preview, the Weeks found view and the printed publication mark one Medic (blue day cell) and one Scale (`-` after the shift code) per shift per day, chosen by `shiftRoleHolders` (stable for a given week).
+
 ## Rosters
 `fixtures/roster-2026-10-15.json` is the current operational roster (13 people, exported 2026-11-27); benchmark scenario `real-current`. `fixtures/roster-2026-09-27.json` is the previous 12-person roster (`real-0927`).
 

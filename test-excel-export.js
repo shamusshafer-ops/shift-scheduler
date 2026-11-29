@@ -27,11 +27,11 @@ test('both halves of day and night pairs use individual 12A / 12P labels', () =>
 });
 
 test('four-hour late stay and early arrival become 12A and 12P; totals include both', () => {
-  const m=model({schedule:{Monday__first:[asgn('a','Scale')],Monday__third:[asgn('b')]},handoffs:[
+  const m=model({employees:[emp('a',{qualifications:['Guard','Scale']}),emp('b')],schedule:{Monday__first:[asgn('a','Scale')],Monday__third:[asgn('b')]},handoffs:[
     {day:'Monday',sourceShiftId:'first',targetShiftId:'second',employeeId:'a',type:'late-stay',hours:4},
     {day:'Monday',sourceShiftId:'third',targetShiftId:'second',employeeId:'b',type:'early-arrival',hours:4},
   ]});
-  assert.equal(text(m,'Monday'),'12A-Scale'); assert.equal(text(m,'Monday','b'),'12P');
+  assert.equal(text(m,'Monday'),'12A-'); assert.equal(text(m,'Monday','b'),'12P');
   assert.equal(person(m).workedHours,12); assert.equal(person(m,'b').workedHours,12);
   assert.equal(m.sheets[1].rows[3].cells[1].value,24);
 });
@@ -68,16 +68,17 @@ test('mirrored extended assignments and duplicate handoffs do not double-count w
   assert.equal(text(m,'Monday','b'),'12A'); assert.equal(person(m,'b').workedHours,12);
 });
 
-test('medical name shading follows qualifications, while regular shift cells stay neutral', () => {
+test('medical name shading follows qualifications; the shift\'s medic is shaded blue on that day', () => {
   const m=model({employees:[emp('a',{qualifications:['Medical'],requiredShift:'third'}),emp('b',{requiredShift:'first'})],
     schedule:{Sunday__third:[asgn('a','Medical')],Sunday__first:[asgn('b')]}});
   assert.equal(person(m).nameFill,C.medical); assert.equal(person(m,'b').nameFill,C.body);
-  assert.equal(person(m).cells[0].fill,C.body);
+  assert.equal(person(m).cells[0].fill,C.medical, 'a is the only Medic on Sunday third');
+  assert.equal(person(m,'b').cells[0].fill,C.body);
 });
 
 test('an extended duty retains an explicitly mirrored Scale assignment', () => {
-  const m=model({schedule:{Sunday__first:[asgn('a','Scale')]},extShifts:[{day:'Sunday',pairId:'day',empAId:'a'}]});
-  assert.equal(text(m,'Sunday'),'12A-Scale'); assert.equal(person(m).workedHours,12);
+  const m=model({employees:[emp('a',{qualifications:['Guard','Scale']}),emp('b')],schedule:{Sunday__first:[asgn('a','Scale')]},extShifts:[{day:'Sunday',pairId:'day',empAId:'a'}]});
+  assert.equal(text(m,'Sunday'),'12A-'); assert.equal(person(m).workedHours,12);
 });
 
 test('approved leave is green; leave conflicts never hide work and receive attention color', () => {
@@ -147,4 +148,68 @@ test('save callback receives the preview model and filenames use its week', asyn
 
 test('invalid week is rejected rather than quietly exporting an invented date', () => {
   assert.throws(()=>model({weekStart:''}),/valid schedule week/);
+});
+
+// One Medic (blue) and one Scale ("-") per shift per day, for checking coverage at a glance.
+const all = (id, extra = {}) => emp(id, {qualifications:['Guard','Scale','Medical'], employmentType:'full-time', ...extra});
+const marks = (m, day) => ({
+  blue: m.employeeRows.filter(r => r.cells[DAYS.indexOf(day)].fill === C.medical).map(r => r.emp.id),
+  scale: m.employeeRows.filter(r => /-/.test(r.cells[DAYS.indexOf(day)].value)).map(r => r.emp.id) });
+
+test('exactly one Medic and one Scale are marked per shift, preferring assigned positions and two different people', () => {
+  const employees = [all('a'), all('b'), all('c')];
+  const assigned = build({weekStart:'2026-09-13', employees, schedule:{Monday__first:[asgn('a','Guard'),asgn('b','Scale'),asgn('c','Medical')]}}, '2026-09-15');
+  assert.deepEqual(marks(assigned,'Monday'), {blue:['c'], scale:['b']});
+  assert.equal(text(assigned,'Monday','b'), '1-'); assert.equal(text(assigned,'Monday','c'), '1');
+  // Nobody assigned a role: one of each, different people, and the same pick every time.
+  const input2 = {weekStart:'2026-09-13', employees, schedule:{Monday__first:[asgn('a'),asgn('b'),asgn('c')]}};
+  const first = marks(build(input2,'2026-09-15'),'Monday'), again = marks(build(input2,'2026-09-15'),'Monday');
+  assert.equal(first.blue.length, 1); assert.equal(first.scale.length, 1);
+  assert.notEqual(first.blue[0], first.scale[0]);
+  assert.deepEqual(again, first, 'the same week always shows the same picks');
+});
+
+test('a single dual-qualified person holds both roles; the supervisor post and trainees never do', () => {
+  const employees = [all('a'), emp('g1'), emp('g2'), all('s', {qualifications:['Supervisor','Scale','Medical']}), all('t', {inTraining:true})];
+  const m = build({weekStart:'2026-09-13', employees, schedule:{Monday__first:[asgn('a'),asgn('g1'),asgn('g2'),asgn('s','Supervisor'),asgn('t')]}}, '2026-09-15');
+  assert.deepEqual(marks(m,'Monday'), {blue:['a'], scale:['a']});
+  assert.equal(text(m,'Monday'), '1-');
+});
+
+test('a role covered in two halves by extensions marks both halves; an uncovered role marks no one', () => {
+  // Monday second has no Scale of its own: a stays late (14-18), b arrives early (18-22).
+  const employees = [all('a'), all('b'), emp('g')];
+  const week = {weekStart:'2026-09-13', employees, schedule:{Monday__first:[asgn('a')],Monday__third:[asgn('b')],Monday__second:[asgn('g')]}, handoffs:[
+    {day:'Monday',sourceShiftId:'first',targetShiftId:'second',employeeId:'a',type:'late-stay',hours:4},
+    {day:'Monday',sourceShiftId:'third',targetShiftId:'second',employeeId:'b',type:'early-arrival',hours:4}]};
+  const scale = require('./load-core').shiftRoleHolders(week)
+    .filter(h => h.day === 'Monday' && h.shiftId === 'second' && h.role === 'Scale').map(h => [h.employeeId, h.start % 24, h.end % 24]);
+  assert.deepEqual(scale, [['a',14,18],['b',18,22]]);
+  const none = build({weekStart:'2026-09-13', employees:[emp('g1'),emp('g2')], schedule:{Monday__first:[asgn('g1'),asgn('g2')]}}, '2026-09-15');
+  assert.deepEqual(marks(none,'Monday'), {blue:[], scale:[]});
+});
+
+test('current roster, exact 48-hour week: every shift shows its Medic and its Scale, and each mark is a chosen holder', () => {
+  const c = require('./load-core');
+  const roster = JSON.parse(fs.readFileSync(__dirname + '/fixtures/roster-2026-10-15.json', 'utf8')).employees;
+  const w = JSON.parse(fs.readFileSync(__dirname + '/fixtures/roster-2026-10-15-week-48h.json', 'utf8'));
+  const week = {weekStart:w.weekStart, employees:roster, schedule:w.ns, extShifts:w.autoExtShifts, handoffs:w.handoffs};
+  const m = build(week, '2026-11-29'), holders = c.shiftRoleHolders(week);
+  for (const day of DAYS) for (const shiftId of ['first','second','third']) for (const role of ['Medical','Scale']) {
+    const hs = holders.filter(h => h.day === day && h.shiftId === shiftId && h.role === role);
+    assert.equal(hs.reduce((n, h) => n + h.end - h.start, 0), 8, `${day} ${shiftId} ${role} marked for the whole shift`);
+    for (const h of hs) {
+      const row = m.employeeRows.find(r => r.emp.id === h.employeeId);
+      for (const d of row.duties.filter(d => d.start < h.end && d.end > h.start)) {
+        const cell = row.cells[Math.max(0, Math.min(6, Math.floor(d.start / 24)))];
+        assert(role === 'Medical' ? cell.fill === C.medical : /-/.test(cell.value), `${row.name} ${day} ${shiftId} ${role}: ${cell.value}`);
+      }
+    }
+  }
+  // Nobody else is marked: blue cells and dashes come only from chosen holders.
+  for (const r of m.employeeRows) r.cells.forEach((cell, i) => {
+    const mine = role => holders.some(h => h.role === role && h.employeeId === r.emp.id && r.duties.some(d => Math.max(0, Math.min(6, Math.floor(d.start / 24))) === i && d.start < h.end && d.end > h.start));
+    assert.equal(cell.fill === C.medical, mine('Medical'), `${r.name} ${DAYS[i]} blue`);
+    assert.equal(/-/.test(cell.value), mine('Scale'), `${r.name} ${DAYS[i]} dash`);
+  });
 });
