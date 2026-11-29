@@ -219,10 +219,9 @@ schedule must be approved by a Supervisor in advance*" on a yellow band; and the
 legend under the table. The code key and explanation rows were dropped (the
 paper has none); the DRAFT marker stays, small, beside the legend.
 
-Two conventions were read from the photo rather than stated, and are easy to
-change: yellow now marks the duty that takes someone past **48** worked hours
-(five people at 48 h on the paper have no yellow; the 52-hour person's extra
-12-hour day is yellow), where it used to be 40; and below 40 worked hours the
+Yellow marks a shift longer than 8 hours (management, 2026-11-29); weekly
+overtime is not colored but shows in the hours column and the `OT:` total. Below
+40 worked hours the
 hours cell says what makes up the rest (`36+PTO`, `32+Class`; the 48-hour
 person with a class shows just `48`). Off-shift and unusual-hours duties are no
 longer salmon; Attention is kept for conflicts with leave or a class. A person

@@ -22,7 +22,8 @@ const flag = name => process.argv.includes('--' + name);
 
 function loadRoster(file) {
   const d = JSON.parse(fs.readFileSync(file, 'utf8'));
-  const list = d.employees || d.rosters?.[0]?.employees || d.data?.shift_employees;
+  const excluded = d.excludedFromAutofill || d.data?.shift_af_exclude || [];
+  const list = (d.employees || d.rosters?.[0]?.employees || d.data?.shift_employees)?.filter(e => !excluded.includes(e.id));
   if (!Array.isArray(list)) throw new Error('No employees in ' + file);
   const employees = list.map(e => ({ unavailableDays: [], blockedShifts: [], preferredShifts: [], preferredDaysOff: [], requiredShift: null,
     maxShiftsPerWeek: null, swingEligible: [], ...e }));

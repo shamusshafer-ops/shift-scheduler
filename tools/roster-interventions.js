@@ -8,7 +8,8 @@
 // Requires Python 3 with OR-Tools (pip install ortools). Analysis only.
 const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
 const fixture = process.argv[2], seconds = process.argv.includes('--seconds') ? process.argv[process.argv.indexOf('--seconds') + 1] : '120';
-const roster = JSON.parse(fs.readFileSync(fixture, 'utf8')).employees, byName = n => roster.find(e => e.name === n);
+const loaded = JSON.parse(fs.readFileSync(fixture, 'utf8'));
+const roster = loaded.employees.filter(e => !(loaded.excludedFromAutofill || []).includes(e.id)), byName = n => roster.find(e => e.name === n);
 const tmp = fs.mkdtempSync('/tmp/interventions-');
 const solve = (label, changes) => {
   const ch = path.join(tmp, 'changes.json'); fs.writeFileSync(ch, JSON.stringify(changes));

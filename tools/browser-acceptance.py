@@ -5,7 +5,7 @@ the optimizer (in a Web Worker), pause/resume, deny and approve overtime,
 choose a listed week, persistence after reload, manual edit and undo, drag and
 drop, week transitions, saved weeks, Excel export, publication validation and
 the printed publication, Optimize with cancel, and Use best now. Seeds the
-current 13-person roster (fixtures/roster-2026-10-15.json) into a fresh
+13-person roster of 2026-10-15 (fixtures/roster-2026-10-15.json) into a fresh
 browser profile; nothing on your own browser is touched.
 
   pip install playwright && python -m playwright install chromium firefox

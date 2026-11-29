@@ -21,7 +21,8 @@ const fs = require('fs'), path = require('path');
 const c = require(path.join(__dirname, '..', 'load-core'));
 const argv = process.argv.slice(2), arg = n => { const i = argv.indexOf('--' + n); return i < 0 ? null : argv[i + 1]; };
 const fixture = JSON.parse(fs.readFileSync(argv[0], 'utf8'));
-let employees = (fixture.employees || []).map(e => ({ unavailableDays: [], blockedShifts: [], preferredShifts: [], preferredDaysOff: [], requiredShift: null,
+// People excluded from autofill (an inactive part-timer) are never scheduled.
+let employees = (fixture.employees || []).filter(e => !(fixture.excludedFromAutofill || []).includes(e.id)).map(e => ({ unavailableDays: [], blockedShifts: [], preferredShifts: [], preferredDaysOff: [], requiredShift: null,
   maxShiftsPerWeek: null, swingEligible: [], ...e }));
 const cfg = { maxConsecutiveShifts: 6, maxConsecutiveNights: 6, minRestHours: 8, ...(fixture.settings || fixture.cfg || {}) };
 // --changes: [{ id, set: {field: value} } | { add: employee }] — hypothetical roster changes.

@@ -71,9 +71,9 @@ is explicitly labeled in the nearest edge cell. Handwritten markings in the
 reference are not reproduced.
 
 Name and hours cells are blue for Medical-qualified people; a lighter blue day
-cell is that shift's Medic (one per shift per day). Yellow marks the duty that
-takes a person past 48 worked hours (six regular shifts is the routine week);
-the `OT:` total still counts every hour past 40. Dark green is approved time off
+cell is that shift's Medic (one per shift per day). Yellow marks a shift longer
+than 8 hours; weekly overtime shows in the hours column and the `OT:` total
+(every hour past 40). Dark green is approved time off
 or a class; Attention (salmon) is a duty that conflicts with leave or a class.
 Leave never hides assigned work. Below 40 worked hours the hours cell says what
 makes up the rest (`36+PTO`, `32+Class`). Someone with no work, leave or class

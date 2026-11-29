@@ -110,17 +110,22 @@ test('worked hours, PTO credits, overtime total and full-time status remain dist
   assert.equal(person(m).hoursText,48);
 });
 
-test('yellow marks only the duty that goes past six regular shifts (48 h); OT still counts from 40', () => {
+test('yellow marks a shift longer than 8 hours; weekly overtime shows in the hours and the OT total', () => {
   assert.equal(C.overtime,'#FFFF00');
   const six=model({schedule:Object.fromEntries(DAYS.slice(0,6).map(d=>[`${d}__first`,[asgn('a')]]))});
-  assert(person(six).cells.every(c=>c.mark!=='overtime'),'a routine 48-hour week has no yellow');
-  assert.equal(six.totalOvertime,8);
+  assert(person(six).cells.every(c=>c.mark!=='overtime'),'six 8-hour shifts: no yellow');
+  assert.equal(person(six).hoursText,48); assert.equal(six.totalOvertime,8);
   // Like the paper's 52-hour week: five second shifts (40 h), then a 12-hour Saturday.
   const extra=model({schedule:Object.fromEntries(DAYS.slice(0,5).map(d=>[`${d}__second`,[asgn('a')]])),
     extShifts:[{day:'Saturday',pairId:'day',empAId:'a'}]});
   assert.equal(person(extra).workedHours,52);
   assert.deepEqual(person(extra).cells.map(c=>c.mark==='overtime'),[false,false,false,false,false,false,true]);
   assert.equal(person(extra).cells[6].fill,C.overtime); assert.equal(extra.totalOvertime,12);
+  // A long shift is yellow whatever the week's total; a 2-hour late stay makes a 10-hour shift.
+  const short=model({schedule:{Monday__first:[asgn('a')]},extShifts:[{day:'Tuesday',pairId:'day',empAId:'a'}],
+    handoffs:[{day:'Monday',sourceShiftId:'first',targetShiftId:'second',employeeId:'a',type:'late-stay',hours:2}]});
+  assert.equal(person(short).workedHours,22);
+  assert.deepEqual(person(short).cells.map(c=>c.mark==='overtime'),[false,true,true,false,false,false,false]);
 });
 
 test('historical snapshot uses its saved roster, week, handoffs and leave rather than live state', () => {
