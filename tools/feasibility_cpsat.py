@@ -65,6 +65,8 @@ for e in m['employees']:
     hours[e['id']] = hrs
     if e['ot'] == 'blocked':
         model.Add(hrs <= 40)
+    if e.get('ceiling') is not None:  # No OT, or the site's overtime cap (cfg.maxOvertimeHours)
+        model.Add(hrs <= e['ceiling'])
     if e['type'] == 'full-time':
         model.Add(hrs + min(e['pto'], 40) >= 40)
     if e['maxShifts'] is not None:

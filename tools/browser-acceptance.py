@@ -280,6 +280,23 @@ with sync_playwright() as p:
         pg.screenshot(path=str(out / '07-best-now.png'))
     guard('use best now', best_now)
 
+    # ── Settings: overtime cap and carried-over overlap (2026-11-29) ──
+    def settings():
+        btn('Settings').first.click(); time.sleep(0.8)
+        pg.get_by_role('button', name='Rules', exact=True).first.click(); time.sleep(0.5)
+        stored = lambda: pg.evaluate("JSON.parse(localStorage.getItem('shift_settings') || '{}')")
+        cap = pg.get_by_role('button', name=re.compile(r'^8h \(48h week\)'))
+        cap.first.click(); time.sleep(0.5)
+        ok = cap.first.get_attribute('aria-pressed') == 'true' and stored().get('maxOvertimeHours') == 8
+        step('Settings: overtime cap selectable and saved', ok, f"maxOvertimeHours={stored().get('maxOvertimeHours')}")
+        both = pg.get_by_role('button', name=re.compile(r'^Allow both'))
+        both.first.click(); time.sleep(0.5)
+        step('Settings: carried-over overlap selectable and saved', stored().get('carryInOverlap') == 'allow', f"carryInOverlap={stored().get('carryInOverlap')}")
+        pg.get_by_role('button', name=re.compile(r'^No cap')).first.click(); pg.get_by_role('button', name=re.compile(r'^Rule error')).first.click(); time.sleep(0.5)
+        step('Settings: defaults restored', stored().get('maxOvertimeHours') is None and stored().get('carryInOverlap') == 'error', str({k: stored().get(k) for k in ('maxOvertimeHours', 'carryInOverlap')}))
+        pg.screenshot(path=str(out / '08-settings.png'))
+    guard('settings', settings)
+
     browser.close()
 step('no uncaught page errors', not report['page_errors'], '; '.join(report['page_errors'][:3]))
 json.dump(report, open(out / 'report.json', 'w'), indent=1)

@@ -184,3 +184,41 @@ test('optimizer: a week whose overtime equals the floor is proven best without e
   assert(s.proof.byFloor && /lowest possible/.test(s.proof.text));
   assert.equal(s.best.quality[Q.overtime], 48);
 });
+
+test('overtime cap (Settings): a hard weekly limit for everyone, bent only by an agreed waiver', () => {
+  const x = e('x'), ns = Object.fromEntries(c.DAYS.slice(0, 6).map(d => [d + '__first', [a('x')]])); // 48h
+  const types = (emp, sched, cfgArg) => c.employeePolicyIssues(emp, sched, cfgArg, {}).map(i => i.type);
+  assert(!types(x, ns, cfg).includes('overtime_cap'), 'no cap by default');
+  assert(types(x, ns, { ...cfg, maxOvertimeHours: 4 }).includes('overtime_cap'));
+  assert(!types(x, ns, { ...cfg, maxOvertimeHours: 8 }).includes('overtime_cap'), '8h of overtime is within an 8h cap');
+  const blocked = types({ ...x, overtimePref: 'blocked' }, ns, { ...cfg, maxOvertimeHours: 4 });
+  assert(blocked.includes('no_overtime') && !blocked.includes('overtime_cap'), 'No OT is reported once, as No OT');
+  const waived = { ...ns, Saturday__first: [{ ...a('x', 'Guard', true), waiver: { rules: ['overtime_cap'], note: 'agreed one-time ask' } }] };
+  assert(!types(x, waived, { ...cfg, maxOvertimeHours: 4 }).includes('overtime_cap'), 'a manager-agreed waiver bends the cap for that duty');
+  assert.equal(c.weeklyHourCeiling(x, { maxOvertimeHours: 12 }), 52);
+  assert.equal(c.weeklyHourCeiling({ ...x, overtimePref: 'blocked' }, { maxOvertimeHours: 12 }), 40);
+  assert.equal(c.weeklyHourCeiling(x, {}), Infinity);
+  // Without the part-timer the tight roster needs 24h of overtime: with an 8h cap, three people.
+  const roster = tightRoster().filter(p => p.id !== 'p'), capped = { ...cfg, maxOvertimeHours: 8 };
+  const r = finish(c.createCompleteScheduleSearch({ weekStart: '2026-09-06', employees: roster, cfg: capped, optimizeOvertime: true }));
+  assert.equal(r.status, 'feasible');
+  const w = r.solution, over = roster.map(p => c.weeklyEmployeeHours(p, w.ns, w.autoExtShifts, w.handoffs, {}).overtimeHours);
+  assert(Math.max(...over) <= 8, 'nobody past the cap: ' + over.join(','));
+  assert.equal(over.reduce((n, v) => n + v, 0), 24);
+  assert.deepEqual(c.validateAssignmentPolicy(w.ns, roster, capped, { extShifts: w.autoExtShifts, handoffs: w.handoffs }).filter(i => i.level === 'error'), []);
+});
+
+test('a duty overlapping the same person\'s carried-over work is a rule error or allowed (Settings)', () => {
+  const ns = { Sunday__first: [a('e0')] }, x = e('e0'), opts = { extShifts: [carry], handoffs: [] };
+  const issues = cfgArg => c.employeePolicyIssues(x, ns, cfgArg, opts).filter(i => i.type === 'carry_in_overlap');
+  assert.equal(issues(cfg).length, 1, 'default: rule error');
+  assert.equal(issues({ ...cfg, carryInOverlap: 'error' }).length, 1);
+  assert.equal(issues({ ...cfg, carryInOverlap: 'allow' }).length, 0);
+  // Saving strips new rows inside one's own carried-over work only when the overlap is an error.
+  assert.equal(c.newRowsInsideOwnExtended({}, ns, [carry], cfg).length, 1);
+  assert.equal(c.newRowsInsideOwnExtended({}, ns, [carry], { ...cfg, carryInOverlap: 'allow' }).length, 0);
+  // Allowed: this week's hours count only this week's duty, and coverage counts the person once.
+  assert.equal(c.weeklyEmployeeHours(x, ns, [carry], [], {}).workedHours, 8);
+  const cov = c.analyzeShiftCoverage('Sunday', 'first', ns, [x], [carry], []);
+  assert(cov.segments.every(sg => sg.filled <= 1), 'one person, counted once per hour');
+});

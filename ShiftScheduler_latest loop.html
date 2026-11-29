@@ -903,8 +903,8 @@ function orphanedHandoffs(schedule, extShifts = [], handoffs = []) {
 // employee already has extended or carry-in work overlapping that slot. Such a
 // row would only be an uncounted display copy, so new ones are refused; rows
 // already saved are left alone.
-function newRowsInsideOwnExtended(beforeSchedule, afterSchedule, extShifts = []) {
-  const ext = (extShifts || []).flatMap(extendedWorkIntervals);
+function newRowsInsideOwnExtended(beforeSchedule, afterSchedule, extShifts = [], cfg = {}) {
+  const ext = (extShifts || []).filter(x => !(x?.carryIn && carryInOverlapAllowed(cfg))).flatMap(extendedWorkIntervals);
   const out = [];
   for (const [key, rows] of Object.entries(afterSchedule || {})) {
     const span = shiftInterval(...key.split("__"));
@@ -1089,6 +1089,30 @@ const DEFAULT_SETTINGS = { maxConsecutiveNights: 3, minRestHours: 12, defaultOve
 function effectiveOvertimePref(emp, cfg = {}) {
   return emp?.overtimePref && emp.overtimePref !== "neutral" ? emp.overtimePref : (cfg?.defaultOvertimePref || "neutral");
 }
+// Settings → "Most overtime per person" (cfg.maxOvertimeHours; empty = no cap):
+// a hard weekly limit for everyone, volunteers included. Like No OT it can be
+// bent only by a one-time ask the manager agreed with the employee (a waiver).
+const OVERTIME_CAP_CHOICES = [null, 4, 8, 12, 16, 20, 24];
+function overtimeCapHours(cfg = {}) {
+  const cap = cfg?.maxOvertimeHours;
+  return cap === null || cap === undefined || cap === "" || !Number.isFinite(Number(cap)) || Number(cap) < 0 ? null : Number(cap);
+}
+// The most hours someone may work this week: 40 with No OT, 40 + the cap, or no limit.
+function weeklyHourCeiling(emp, cfg = {}) {
+  if (effectiveOvertimePref(emp, cfg) === "blocked") return FT_MIN_HOURS;
+  const cap = overtimeCapHours(cfg);
+  return cap == null ? Infinity : FT_MIN_HOURS + cap;
+}
+// Settings → "Shift overlapping a carried-over shift" (cfg.carryInOverlap): a
+// row (or 12-hour half or extension) overlapping the same person's work carried
+// over from last week is a rule error ("error", the default) or allowed with
+// both kept ("allow"; coverage still counts the person once per hour, and this
+// week's hours count only this week's duty).
+const CARRY_IN_OVERLAP_MODES = {
+  error: { label: "Rule error", desc: "Flag it and keep it out of generated schedules. Use when the overlap is a data-entry mistake." },
+  allow: { label: "Allow both", desc: "Keep both duties when someone really does both, for example a late stay into Sunday plus the Sunday shift." },
+};
+const carryInOverlapAllowed = cfg => cfg?.carryInOverlap === "allow";
 
 // ── Persistent State ──────────────────────────────────────────────────────────
 function usePersistentState(key, fallback) {
@@ -1297,7 +1321,7 @@ function supervisorExtensions(employees, handoffs = []) {
 // is a locked duty carrying a waiver: { rules: [...], note }. It bends only the
 // named rules, only for that duty. Approved leave is never waivable.
 const WAIVABLE_RULES = ["required_shift", "blocked_shift", "availability", "extended_eligibility", "swing_eligibility",
-  "continuous_hours", "weekly_shifts", "no_overtime"];
+  "continuous_hours", "weekly_shifts", "no_overtime", "overtime_cap"];
 const STANDING_UNAVAILABILITY = new Set(["recurring unavailable hours", "shift availability"]);
 const intervalWaiver = i => i.source === "regular" ? i.waiver : i.source === "extended" ? i.ext?.waiver : i.source === "handoff" ? i.handoff?.waiver : null;
 const waives = (waiver, rule) => !!waiver?.rules?.includes(rule) && WAIVABLE_RULES.includes(rule);
@@ -1451,6 +1475,19 @@ function employeePolicyIssues(emp, schedule, cfg = {}, options = {}) {
   const credited = hours + Math.min(ptoHours, Math.max(0, FT_MIN_HOURS - hours));
   if (ot === "blocked" && hours > FT_MIN_HOURS && !anyWaives("no_overtime"))
     add("no_overtime", `${hours}h worked exceeds the No OT limit of ${FT_MIN_HOURS}h`, hours - FT_MIN_HOURS);
+  const cap = overtimeCapHours(cfg);
+  if (ot !== "blocked" && cap != null && hours > FT_MIN_HOURS + cap && !anyWaives("overtime_cap"))
+    add("overtime_cap", `${hours}h worked exceeds the site's overtime cap of ${cap}h (${FT_MIN_HOURS + cap}h a week)`, hours - FT_MIN_HOURS - cap);
+  if (!carryInOverlapAllowed(cfg)) {
+    const carried = collectCoverageIntervals({}, ownCarryIn, []).filter(i => i.carryIn);
+    for (const i of intervals) {
+      const c = carried.find(c => intervalsOverlap(c, i));
+      if (!c) continue;
+      const d = DAYS[Math.max(0, Math.min(6, Math.floor(i.start / 24)))];
+      add("carry_in_overlap", `${d} ${formatCoverageTime(i.start, d)} duty overlaps work carried over from last week (until ${formatCoverageTime(c.end, "Sunday")} Sunday)`, 1,
+        { day: d, shiftId: SHIFTS.find(sh => intervalsOverlap(shiftInterval(d, sh.id), i))?.id });
+    }
+  }
   const approvedLimit = options.creditHourLimits?.[emp.id];
   if (approvedLimit != null && credited > approvedLimit)
     add("overtime_approval_limit", `${credited}h exceeds the approved limit of ${approvedLimit}h`, credited - approvedLimit);
@@ -1502,7 +1539,7 @@ function validateAssignmentPolicy(schedule, employees, cfg = {}, options = {}) {
 function scheduleChangeIssues(before, after, employees, cfg = {}, beforeOptions = {}, afterOptions = beforeOptions) {
   const signature = i => i.type === 'overstaffed' ? i.type+'__'+i.day+'__'+i.shiftId : i.employeeId + "__" + i.type +
     (["short_rest", "continuous_hours"].includes(i.type) ? "__" + i.day + "__" + i.shiftId :
-      ["weekly_shifts", "weekend_days", "consecutive_days", "consecutive_nights", "no_overtime", "overtime_approval_limit"].includes(i.type) ? "" : "__" + i.msg);
+      ["weekly_shifts", "weekend_days", "consecutive_days", "consecutive_nights", "no_overtime", "overtime_cap", "overtime_approval_limit"].includes(i.type) ? "" : "__" + i.msg);
   const totals = issues => {
     const m = new Map();
     for (const i of issues) { const k = signature(i); m.set(k, (m.get(k) || 0) + (i.amount || 1)); }
@@ -2471,6 +2508,8 @@ function resolveOvertimeProposal(proposal, employees, items, decisions, context)
   for (const emp of employees) {
     const pref = emp.overtimePref && emp.overtimePref !== "neutral" ? emp.overtimePref : (cfg.defaultOvertimePref || "neutral");
     if (pref === "blocked") creditHourLimits[emp.id] = FT_MIN_HOURS;
+    const ceiling = weeklyHourCeiling(emp, cfg);
+    if (Number.isFinite(ceiling)) creditHourLimits[emp.id] = Math.min(creditHourLimits[emp.id] ?? Infinity, ceiling);
   }
   let result = trimOvertimeProposal(proposal, employees, creditHourLimits, ptoHoursByEmployee);
   const affected = new Set();
@@ -3789,6 +3828,7 @@ function suggestionAskText(emp, ask, rules) {
   if (rules.includes("continuous_hours")) why.push(`makes a double`);
   if (rules.includes("weekly_shifts")) why.push(`one over their ${emp.maxShiftsPerWeek}-duty limit`);
   if (rules.includes("no_overtime")) why.push(`overtime for a No-OT employee`);
+  if (rules.includes("overtime_cap")) why.push(`overtime past the site's cap`);
   return { text: `${emp.name} works ${where} as ${ask.position}`, why };
 }
 function* findFixSuggestionsSteps(input, context) {
@@ -3887,9 +3927,9 @@ function* findFixSuggestionsSteps(input, context) {
     }
     // What is still bent once placed (a double, a duty over the cap, No-OT) joins the waiver.
     for (const i of employeePolicyIssues(emp, w.ns, cfg, policyOptions(w)))
-      if (["continuous_hours", "weekly_shifts", "no_overtime"].includes(i.type) && !record.waiver.rules.includes(i.type)) record.waiver.rules.push(i.type);
+      if (["continuous_hours", "weekly_shifts", "no_overtime", "overtime_cap"].includes(i.type) && !record.waiver.rules.includes(i.type)) record.waiver.rules.push(i.type);
     if (employeePolicyIssues(emp, w.ns, cfg, policyOptions(w)).some(i => SUGGESTION_CLASH_RULES.has(i.type) || SUGGESTION_STATIC_RULES.has(i.type) ||
-        ["weekly_shifts", "no_overtime"].includes(i.type))) { progress.done++; yield {...progress}; continue; }
+        ["weekly_shifts", "no_overtime", "overtime_cap"].includes(i.type))) { progress.done++; yield {...progress}; continue; }
     // Keep each touched slot at its headcount: the extra body replaces someone.
     for (const slot of ALL_SLOTS.filter(sl => intervalsOverlap(shiftInterval(sl.day, sl.shiftId), recordSpan))) {
       const key = cellKey(slot.day, slot.shiftId);
@@ -4504,7 +4544,7 @@ function createCompleteScheduleSearch(rawInput, runtime = {}) {
         const spansPossible=[...spans.filter(i=>i.employeeId===emp.id),...viable.filter(v=>v.candidate.employeeId===emp.id).flatMap(v=>v.nextSpans)].sort((a,b)=>a.start-b.start);
         const total=completeSearchWorkUpperBound(spansPossible,emp,cfg);
         const current=hoursNow.get(emp.id),ot=emp.overtimePref && emp.overtimePref!=='neutral'?emp.overtimePref:cfg.defaultOvertimePref;
-        const ceiling=ot==='blocked'?40:(options.creditHourLimits?.[emp.id] ?? Infinity);
+        const ceiling=Math.min(weeklyHourCeiling(emp,cfg),options.creditHourLimits?.[emp.id] ?? Infinity);
         // Room is measured in hours WORKED. PTO is charged only up to 40, so extra
         // work displaces PTO credit instead of adding to it: with a ceiling of 40
         // or more, an employee may work up to the ceiling whatever their PTO.
@@ -5074,7 +5114,7 @@ ${rows.map(r=>`<tr><td><strong>${esc(r.name)}</strong><br><small>${esc(r.employm
 function buildCompletionDiagnostics(schedule,employees,cfg={},options={}) {
   const {extShifts=[],handoffs=[],excludedIds=[]}=options;
   const excluded=new Set(excludedIds),gaps=[];
-  const reasonNames={availability:"leave or unavailable hours",availability_data:"availability data needs review",qualification:"qualification",training:"training restriction",required_shift:"required shift permission",blocked_shift:"blocked shift",split_double:"same-day split double",short_rest:"minimum rest",continuous_hours:"continuous-hour limit",weekly_shifts:"weekly duty cap",weekend_days:"weekend limit",consecutive_days:"consecutive-day limit",consecutive_nights:"consecutive-night limit",no_overtime:"No OT limit",overtime_approval_limit:"approved hour limit",supervisor_slot:"dedicated supervisor position",overlap:"overlapping work"};
+  const reasonNames={availability:"leave or unavailable hours",availability_data:"availability data needs review",qualification:"qualification",training:"training restriction",required_shift:"required shift permission",blocked_shift:"blocked shift",split_double:"same-day split double",short_rest:"minimum rest",continuous_hours:"continuous-hour limit",weekly_shifts:"weekly duty cap",weekend_days:"weekend limit",consecutive_days:"consecutive-day limit",consecutive_nights:"consecutive-night limit",no_overtime:"No OT limit",overtime_cap:"overtime cap",carry_in_overlap:"overlap with carried-over work",overtime_approval_limit:"approved hour limit",supervisor_slot:"dedicated supervisor position",overlap:"overlapping work"};
   for(const slot of ALL_SLOTS) {
     const coverage=analyzeShiftCoverage(slot.day,slot.shiftId,schedule,employees,extShifts,handoffs);
     if(coverage.ok) continue;
@@ -5161,6 +5201,7 @@ function repairScheduleGaps(result, context) {
         const otPref = effectiveOvertimePref(emp, cfg);
         if (otPref === "preferred" && h >= 40) cost -= 30 * ow; // wants OT
         if (otPref === "blocked" && h + hoursAdded > 40) cost += 120 * ow; // doesn't want OT
+        if (otPref !== "blocked" && h + hoursAdded > weeklyHourCeiling(emp, cfg)) cost += 100000; // past the site's overtime cap
         // Role-fill bonus: filling a missing critical role is valuable
         if (fillsRole === "Scale" || fillsRole === "Medical") cost -= 50;
         // Employment type: prefer using FT for coverage (more reliable)
@@ -6288,6 +6329,8 @@ function* buildAutoFillSteps(sourceEmps, cfg, empTimeOffDays, empPatterns, extSh
     const empOtPref  = emp.overtimePref && emp.overtimePref !== "neutral" ? emp.overtimePref : (cfg?.defaultOvertimePref || "neutral");
     const otPref     = isFT ? empOtPref : "neutral";
     if (isFT && myHours >= workTarget(emp) && otPref === "blocked") return null;
+    // The site's overtime cap is a hard limit for everyone.
+    if (myHours + SHIFT_HOURS > weeklyHourCeiling(emp, cfg) && empOtPref !== "blocked") return null;
 
     // Preferred OT: no ftOtPenalty (acts like they're still under 40h for scoring)
     // Stronger FT OT penalty: PT employees are strongly preferred over giving FT more OT.
@@ -10792,7 +10835,7 @@ function MinimizeViolationsPanel({ onClose, onBeforeChange }) {
 
   const keepsCoverage = (before, after) => {
     const a = coverageShortfall(before, employees, extShifts || [], handoffs || []), b = coverageShortfall(after, employees, extShifts || [], handoffs || []);
-    return b.bodies <= a.bodies && b.roles <= a.roles && !newRowsInsideOwnExtended(before, after, extShifts || []).length;
+    return b.bodies <= a.bodies && b.roles <= a.roles && !newRowsInsideOwnExtended(before, after, extShifts || [], cfg).length;
   };
   const fixOne = (item) => {
     const result = tryFixViolation(item, employees, schedule, cfg, extShifts);
@@ -14997,7 +15040,7 @@ function ScheduleGrid({ onOpenTestModal }) {
     if (!proposalIsCurrent(proposal)) { discardStaleProposal(); return false; }
     // Rows inside the same person's 12h/carry-in work are uncounted display
     // copies; a new week never carries them (locked rows stay as they are).
-    const copies = newRowsInsideOwnExtended({}, proposal.ns, proposal.autoExtShifts || []);
+    const copies = newRowsInsideOwnExtended({}, proposal.ns, proposal.autoExtShifts || [], cfg);
     if (copies.length) proposal = { ...proposal, ns: Object.fromEntries(Object.entries(proposal.ns).map(([key, rows]) =>
       [key, rows.filter(a => a.locked || !copies.some(c => c.key === key && c.employeeId === a.employeeId))])) };
     const limits = proposal.creditHourLimits || Object.fromEntries(employees.map(e => [e.id, 40]));
@@ -15033,7 +15076,7 @@ function ScheduleGrid({ onOpenTestModal }) {
     const dropped = handoffsOrphanedByChange({schedule, extShifts:extShifts || [], handoffs:handoffs || []}, {schedule:next, extShifts:extShifts || []});
     const nextOptions = { ...policyOptions, handoffs: (handoffs || []).filter(h => !dropped.includes(h)) };
     const failures = scheduleChangeIssues(schedule, next, employees, cfg, policyOptions, nextOptions);
-    const insideOwn = newRowsInsideOwnExtended(schedule, next, extShifts || []);
+    const insideOwn = newRowsInsideOwnExtended(schedule, next, extShifts || [], cfg);
     const nameOf = id => employees.find(e => e.id === id)?.name || id;
     failures.push(...insideOwn.map(r => ({ msg: `${nameOf(r.employeeId)} already covers ${r.key.replace("__", " ")} with a 12-hour, swing or carry-in duty; change that duty instead.` })));
     if (failures.length) {
@@ -19215,6 +19258,42 @@ function SettingsPanel({ themeName, setThemeName, customTheme, setCustomTheme, m
               const active = (OVERTIME_DISTRIBUTIONS[cfg.overtimeDistribution]?cfg.overtimeDistribution:DEFAULT_OVERTIME_DISTRIBUTION)===v;
               return (
                 <button key={v} onClick={()=>update("overtimeDistribution",v)} aria-pressed={active}
+                  style={{display:"flex",flexDirection:"column",alignItems:"flex-start",gap:2,padding:"9px 14px",borderRadius:6,cursor:"pointer",textAlign:"left",
+                    border:"1.5px solid "+(active?"var(--ss-accent)":"var(--ss-border)"),background:active?"var(--ss-surface-alt)":"transparent",fontFamily:"inherit"}}>
+                  <span style={{fontSize:12,fontWeight:700,color:"var(--ss-text)"}}>{label}{active?" ✓":""}</span>
+                  <span style={{fontSize:11,color:"var(--ss-text-dim)"}}>{desc}</span>
+                </button>
+              );
+            })}
+          </div>
+        </Row>
+        <Row label="Most overtime per person"
+          desc="A hard weekly limit for everyone, volunteers included; No OT employees stay at 40h. Only a one-time ask you agree with the employee can go past it.">
+          <div style={{display:"flex",flexWrap:"wrap",gap:6}}>
+            {OVERTIME_CAP_CHOICES.map(v=>{
+              const active = overtimeCapHours(cfg)===v;
+              return (
+                <button key={String(v)} onClick={()=>update("maxOvertimeHours",v)} aria-pressed={active}
+                  style={{padding:"7px 12px",borderRadius:6,cursor:"pointer",fontFamily:"inherit",fontSize:12,fontWeight:700,color:"var(--ss-text)",
+                    border:"1.5px solid "+(active?"var(--ss-accent)":"var(--ss-border)"),background:active?"var(--ss-surface-alt)":"transparent"}}>
+                  {v==null?"No cap":`${v}h (${40+v}h week)`}{active?" ✓":""}
+                </button>
+              );
+            })}
+          </div>
+        </Row>
+        </Section>
+      )}
+
+      {settingsTab==="rules" && (
+        <Section title="Carried-over shifts">
+        <Row label="Shift overlapping a carried-over shift"
+          desc="When someone's shift from last week runs into Sunday (for example a late stay) and this week's schedule also has them working during those hours.">
+          <div style={{display:"flex",flexDirection:"column",gap:8}}>
+            {Object.entries(CARRY_IN_OVERLAP_MODES).map(([v,{label,desc}])=>{
+              const active = (carryInOverlapAllowed(cfg)?"allow":"error")===v;
+              return (
+                <button key={v} onClick={()=>update("carryInOverlap",v)} aria-pressed={active}
                   style={{display:"flex",flexDirection:"column",alignItems:"flex-start",gap:2,padding:"9px 14px",borderRadius:6,cursor:"pointer",textAlign:"left",
                     border:"1.5px solid "+(active?"var(--ss-accent)":"var(--ss-border)"),background:active?"var(--ss-surface-alt)":"transparent",fontFamily:"inherit"}}>
                   <span style={{fontSize:12,fontWeight:700,color:"var(--ss-text)"}}>{label}{active?" ✓":""}</span>

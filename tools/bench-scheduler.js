@@ -19,6 +19,7 @@
 //                                  search); reproducible, optimizer seeded
 //   --budget time --seconds 60     wall clock after autofill
 //   --engine search                force the complete search on a new version
+//   --set key=value[,...]          settings for every scenario, e.g. maxOvertimeHours=12
 //
 // --repo points at any checkout of this repository; its own load-core.js and
 // HTML are measured. Run one benchmark at a time on an idle machine: the
@@ -311,6 +312,7 @@ const lexKey = r => [r.hardErrors, r.uncoveredStaffHours + r.uncoveredRoleHours,
 const lexCmp = (u, v) => { const i = u.findIndex((n, k) => n !== v[k]); return i < 0 ? 0 : u[i] < v[i] ? -1 : 1; };
 function runScenario(pipe, name, seeds, weeks, runOptions) {
   const sc = SCENARIOS[name]();
+  if (runOptions.cfgOverrides) sc.cfg = { ...sc.cfg, ...runOptions.cfgOverrides };
   const rows = [];
   for (const seed of seeds) {
     let history = [], empPatterns = {}, weekStart = '2026-10-11', previous = null;
@@ -419,7 +421,9 @@ if (require.main === module) {
   const names = arg('scenarios', Object.keys(SCENARIOS).join(',')).split(',');
   const seeds = range(arg('seeds', '1-20')), weeks = Number(arg('weeks', 1));
   const runOptions = { searchNodes: Number(arg('nodes', 4000)), budget: arg('budget', 'nodes'), seconds: Number(arg('seconds', 60)),
-    engine: arg('engine', 'auto'), mode: arg('mode', 'balanced') };
+    engine: arg('engine', 'auto'), mode: arg('mode', 'balanced'),
+    // --set key=value[,key=value]: settings for every scenario (numbers parsed), e.g. --set maxOvertimeHours=12
+    cfgOverrides: flag('set') ? Object.fromEntries(arg('set').split(',').map(kv => { const [k, v] = kv.split('='); return [k, v === '' || isNaN(Number(v)) ? v : Number(v)]; })) : null };
   const rows = [];
   for (const name of names) rows.push(...runScenario(pipe, name, seeds, weeks, runOptions));
   const result = { repo, commit: (() => { try { return require('child_process').execSync('git -C ' + JSON.stringify(repo) + ' rev-parse HEAD').toString().trim(); } catch { return null; } })(),

@@ -87,7 +87,8 @@ for (const day of c.DAYS) for (const s of c.SHIFTS) { const i = c.shiftInterval(
 const out = {
   weekStart, cfg, structural,
   employees: employees.map(e => ({ id: e.id, name: e.name, type: e.employmentType, quals: e.qualifications || [], ot: c.effectiveOvertimePref(e, cfg),
-    maxShifts: e.maxShiftsPerWeek ?? null, pto: pto[e.id] || 0, inTraining: !!e.inTraining })),
+    maxShifts: e.maxShiftsPerWeek ?? null, pto: pto[e.id] || 0, inTraining: !!e.inTraining,
+    ceiling: Number.isFinite(c.weeklyHourCeiling(e, cfg)) ? c.weeklyHourCeiling(e, cfg) : null })),
   candidates: candidates.map((cand, i) => {
     const spans = cand.spans.filter(s => !s.carryIn).map(s => ({ start: s.start, end: s.end, position: s.position }));
     let hours = 0, end = -Infinity; for (const s of [...spans].sort((x, y) => x.start - y.start)) { hours += Math.max(0, s.end - Math.max(end, s.start)); end = Math.max(end, s.end); }
