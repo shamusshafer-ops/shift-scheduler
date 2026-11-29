@@ -2,14 +2,14 @@
  "engine": "chromium",
  "steps": [
   {
-   "step": "page loads; optimizer modes offered",
+   "step": "page loads; one Optimize button, no mode picker",
    "ok": true,
-   "detail": "Fast draft|Balanced|Deep"
+   "detail": "1 Optimize button, 0 mode pickers"
   },
   {
    "step": "autofill hands the week to the optimizer",
    "ok": true,
-   "detail": "27s"
+   "detail": "19s"
   },
   {
    "step": "optimizer runs in a background worker",
@@ -34,12 +34,12 @@
   {
    "step": "optimizer finishes and stages overtime for approval",
    "ok": true,
-   "detail": "Finished | COVERAGE | Complete | OVERTIME | 64h \u00b7 max 16h | DAYS OFF | everyone has one |  | Complete and valid; improved by local search (fast mode). Not proven optimal. |  | 0 wh"
+   "detail": "Finished \u2014 no better week for 1:00 | COVERAGE | Complete | OVERTIME | 48h \u00b7 max 20h | DAYS OFF | everyone has one | LOWEST POSSIBLE | \u2265 48h OT |  | Proven best for supervisor 12-ho"
   },
   {
    "step": "finished week is complete and valid",
    "ok": true,
-   "detail": "Complete and valid; improved by local search (fast mode)."
+   "detail": "Proven best for supervisor 12-hour days, people with a day off and total overtime: overtime equals the lowest possible for this roster."
   },
   {
    "step": "Weeks found lists comparison columns",
@@ -49,7 +49,7 @@
   {
    "step": "lower-ranked weeks explain why",
    "ok": true,
-   "detail": "Ranks below: fails the schedule check (1 error)."
+   "detail": "Ranks below: changes from the current draft 59 vs 57; everything ranked higher is equal."
   },
   {
    "step": "denying overtime keeps the schedule unchanged",
@@ -104,27 +104,27 @@
   {
    "step": "Excel export: preview, then download a workbook",
    "ok": true,
-   "detail": "ShiftSchedule_2026-12-06.xls 27886 bytes"
+   "detail": "ShiftSchedule_2026-12-06.xls 27884 bytes"
   },
   {
    "step": "publish dialog lists blocking issues and overtime decisions",
    "ok": true,
-   "detail": "7 blocking issue(s)."
+   "detail": "5 blocking issue(s)."
   },
   {
    "step": "publish a validated week",
    "ok": true,
-   "detail": "Saved publications | 2026-12-06 \u00b7 Acceptance Test \u00b7 2026-11-27T20:00:31.245ZPrint saved publication"
+   "detail": "Saved publications | 2026-12-06 \u00b7 Acceptance Test \u00b7 2026-11-29T11:47:04.228ZPrint saved publication"
   },
   {
    "step": "print layout (saved publication)",
    "ok": true,
-   "detail": "Published weekly schedule \u2014 2026-12-06 |  | Published by Acceptance Test \u00b7 2026-11-27T20:00:31.245Z \u00b7 Record pub-17958096312"
+   "detail": "Published weekly schedule \u2014 2026-12-06 |  | Published by Acceptance Test \u00b7 2026-11-29T11:47:04.228Z \u00b7 Record pub-17959528242"
   },
   {
-   "step": "Deep mode runs",
+   "step": "Optimize runs",
    "ok": true,
-   "detail": "Deep): complete search and neighborhood rebuilds"
+   "detail": "Optimizing: complete search and neighborhood rebuilds"
   },
   {
    "step": "cancel stops the run and keeps the schedule",
@@ -144,6 +144,6 @@
  ],
  "page_errors": [],
  "console_errors": [],
- "commit": "d8bbbca",
- "browser": "Google Chrome for Testing 153.0.8010.12 (headless), page served from a local web server"
+ "commit": "working tree after the 2026-11-29 decisions (committed with this file)",
+ "browser": "Google Chrome for Testing 153.0.8010.12 (headless), page served from a local web server, 1500x2600 viewport"
 }

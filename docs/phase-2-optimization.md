@@ -4,7 +4,9 @@ Branch `improve/phase-2-optimization`, built on `0875f36` (the November 25
 branch `improve/scheduling-intelligence`, PR #9). Business rules are unchanged:
 no hard constraint was relaxed, nothing is waived automatically, overtime still
 needs a manager's approval and publication review is unchanged.
-`ShiftScheduler_1_.jsx` was not modified (see §10).
+Management decisions of 2026-11-29 are applied (§9): one supervisor-qualified
+person, overtime to volunteers first, one optimizer mode (Balanced), and the
+old React component archived unchanged in `archive/`.
 
 ## Summary for management
 
@@ -24,11 +26,15 @@ needs a manager's approval and publication review is unchanged.
   work first shift (§5).
 - **Optimizer.** AUTOFILL now hands its week to an optimizer that rebuilds parts
   of the week exactly (adaptive large-neighborhood search) alongside the
-  existing whole-week search, in a background Web Worker. Modes: Fast draft,
-  Balanced (default), Deep. Every result states what is proven and what is not.
-- **Decisions needed:** see §9 (supervisor-only rule for the supervisor on
-  weekday first shift, default overtime distribution, Fast mode's purpose,
-  retiring the old React component).
+  existing whole-week search, in a background Web Worker. One mode for every
+  run (Balanced). Every result states what is proven and what is not.
+- **Decisions (2026-11-29), applied:** one supervisor-qualified person (the
+  supervisor-only rule stays); overtime goes to volunteers first; always
+  Balanced; old React component archived. Still open: carry-in rows (§9).
+  Effect of volunteers first on the current roster: overtime for people who
+  did not ask falls from 20–28 h to 8–12 h a week, and L. Hillenberg and
+  C. Hefron carry most of it (up to 20 h each in two minutes); total overtime reached the 48-hour minimum in
+  1 of 3 two-minute runs (Balanced: 2 of 3) (§6).
 
 ## 1. Baseline
 
@@ -53,7 +59,7 @@ because the work-pattern measures are now calendar-accurate (§3).
 | 3 | **"Neutral" overtime preference did not inherit the site default** in the objective and two autofill orderings (the rule checks did). | With the site default "preferred", neutral employees were ranked as non-volunteers. | `effectiveOvertimePref()` is used everywhere. |
 | 4 | **Work patterns assumed next week repeats this one.** The pattern entry read the week cyclically (Saturday next to Sunday). | Saturday + Sunday off counted as a weekend even when next week's Sunday is worked; a Monday–Friday worker was assumed rested. | Calendar-accurate breaks (24/36/48 h) from actual work, last week's work when known, nothing assumed about next week (§3). The cyclic measure is kept for reporting only. |
 | 5 | **Weeks found elsewhere did not bound the search.** A better week produced by polishing or another engine left the whole-week search hunting for weeks that could not beat it. | Wasted search; its "no better week" could not refer to the best week actually held. | `offerBound()` tightens the search's bound with any valid week; the message then says "no better week than the best already found". |
-| 6 | **No search move targeted a full-timer short of 40 hours.** Region rebuilds kept each full-timer's current hours as the floor. | On the current roster autofill leaves a full-timer 8 h short and Fast mode often could not repair it. | A *shortfall* neighborhood rebuilds the days a short full-timer could still work with a 40-hour floor. |
+| 6 | **No search move targeted a full-timer short of 40 hours.** Region rebuilds kept each full-timer's current hours as the floor. | On the current roster autofill leaves a full-timer 8 h short and region rebuilds often could not repair it. | A *shortfall* neighborhood rebuilds the days a short full-timer could still work with a 40-hour floor. |
 
 Found and fixed during development (not in the baseline): a region rebuild
 could orphan a handoff whose source duty was cleared (the slot it covered is
@@ -75,15 +81,15 @@ in reproducible runs (it now gets a fixed node share).
   and the floor stops the search only when the floor is a true lower bound
   (after fix 2), so proofs hold.
 
-### Conflicts to resolve (flagged, not changed)
+### Conflicts flagged for management
 
-- **Supervisor on weekday first shift.** The policy check (`supervisor_slot`)
-  lets a Supervisor-qualified employee work weekday first shift only in the
-  supervisor post. A second supervisor therefore cannot cover Scale there, and
-  the "cross-train a second supervisor" fix does not help (§5). CLAUDE.md
-  describes "1 additional dedicated Supervisor"; whether a second qualified
-  person may work that shift as regular staff is a management decision.
-- **Carry-in rows.** If a week's own schedule holds a row overlapping that
+- **Supervisor on weekday first shift — decided 2026-11-29.** The policy check
+  (`supervisor_slot`) lets a Supervisor-qualified employee work weekday first
+  shift only in the supervisor post, so a second supervisor could not cover
+  Scale there (§5). Management: the site has only one Supervisor-qualified
+  person, so the rule stays as is and the "second supervisor" option is not
+  pursued.
+- **Carry-in rows (open).** If a week's own schedule holds a row overlapping that
   employee's carried-in duty, coverage counts both while saving strips the
   carry-in. The optimizer never creates such rows; a manager-edited week could.
   Proposed: treat such a row as a rule error (needs sign-off before changing).
@@ -108,33 +114,30 @@ from the **Optimize** button:
   handoffs, random slots. Productive neighborhoods are chosen more often
   (reward per node or per second), a neighborhood's rebuild budget grows after
   three failures, and **every stall raises all budgets**, so long stalls get
-  multi-day rebuilds that move overtime between several people (Balanced up to
-  6,400 nodes per rebuild, Deep 19,200). Identical rebuilds are never
-  repeated (tabu).
+  multi-day rebuilds that move overtime between several people (up to 6,400
+  nodes per rebuild). Identical rebuilds are never repeated (tabu).
 - **Completing the week comes first.** While no complete week is held, the
   whole-week search (which looks for any complete week first) gets a turn every
-  iteration and a larger share, rebuilds start mid-ladder (Fast mode, which has
-  no whole-week search, starts at its largest), and the idle stop does not
-  apply.
-- **Whole-week search** (`createCompleteScheduleSearch`) keeps running in
-  Balanced and Deep for proofs.
+  iteration and a larger share, rebuilds start mid-ladder, and the idle stop
+  does not apply.
+- **Whole-week search** (`createCompleteScheduleSearch`) keeps running
+  alongside for proofs.
 - **Reproducible runs** (tests, benchmark): seeded, budgets in search nodes.
 - **Proof status, stated on every result:**
 
   | Status | Meaning |
   |---|---|
-  | Proven best for selected objectives | Complete and valid; the whole-week search proved no week has fewer supervisor 12 h days, people without a day off or total overtime. Lower measures were improved, not proven. |
+  | Proven best for selected objectives | Complete and valid; no week has fewer supervisor 12 h days, people without a day off or total overtime. Proven either by the whole-week search exhausting its tree, or (added 2026-11-29) because the week has none of the first two and its overtime equals the overtime floor, a lower bound for every week with these rules, locks and exclusions. Lower measures were improved, not proven. |
   | Best found | Complete and valid; not proven optimal. |
-  | Locally improved | Fast mode (no whole-week search). |
+  | Locally improved | Only when the whole-week search is switched off (some tests). |
   | Proven infeasible | No complete week exists in the duty menu with these rules, locks and exclusions. |
   | Unknown | No complete week found yet; whether one exists is not known. |
 
   When some role hours are proven uncoverable (§4), the status adds that the
   week leaves only those hours uncovered, and the panel lists the shortage.
-- **Modes.** Fast draft (local search only; stops 4 s after the last
-  improvement, at 15 s, or up to 90 s while the week is still incomplete),
-  Balanced (default; stops 60 s after the last improvement or at 4 minutes),
-  Deep (5 minutes / 30 minutes).
+- **One mode (decision 2026-11-29: always Balanced).** A run stops 60 s after
+  the last better week, or at 4 minutes. Earlier drafts of this branch also
+  offered Fast draft and Deep; they were removed with the mode picker.
 - **Web Worker.** The optimizer runs in a Worker built from the page's own core
   script, so the page stays responsive; if a Worker cannot start it runs in
   short slices on the page. Pause, Resume, Cancel, Use best now, stale-input
@@ -159,9 +162,11 @@ day worked).
 ### Overtime distribution
 
 Settings → *Overtime distribution* chooses how overtime is spread among people
-allowed to work it (`QUALITY.spread`): **Balanced** (default; squared overtime,
-volunteers at half weight), **Volunteers first** (overtime of non-volunteers
-weighs far more), **Even** (squared overtime, preferences ignored). Neutral
+allowed to work it (`QUALITY.spread`): **Volunteers first** (default since the
+2026-11-29 decision; overtime of non-volunteers weighs far more, then as
+Balanced), **Balanced** (squared overtime, volunteers at half weight),
+**Even** (squared overtime, preferences ignored). Total overtime ranks above
+this entry, so no setting ever adds overtime. Neutral
 employees inherit the site default. Recent published weeks raise the weight of
 people who carried overtime lately. None of these overrides No OT or approval.
 
@@ -250,7 +255,10 @@ alone fixes coverage but not the overtime: 88 h is the minimum with 12 people.
 `tools/bench-scheduler.js` replays the page's pipeline in Node: autofill (attempts,
 gap and completion repair, rebalancing, swaps, relays), then the engine — for
 November 25 the complete search seeded with autofill's week, for Phase II the
-optimizer in Balanced mode from autofill's week, as the Optimize button runs it.
+optimizer from autofill's week, as the Optimize button runs it. These runs
+(2026-11-27) used the **Balanced** overtime distribution, the default at the
+time; the effect of the new default, Volunteers first, is measured separately
+at the end of this section.
 Every week is measured with the same independent metrics (`weekMetrics`,
 computed from intervals only; calendar measures added in Phase II). Budgets are
 equal for both: **search nodes** (whole-week search, plus region rebuilds for
@@ -312,6 +320,27 @@ people without a 48-hour break fall slightly (e.g. `synth-locked` 9 → 6.7,
 `synth-scarce` 8.8 → 7.8), shift changes rise (+0.9 to +2.8 per week except
 `synth-locked`, −0.5).
 
+### New default: Volunteers first (2026-11-29, current roster, 3 seeds)
+
+Same seeds and budget, overtime distribution Balanced → Volunteers first.
+Volunteers on this roster: T. Bentley, L. Hillenberg, C. Hefron, S. McCall
+(L. Shepard has no overtime).
+
+| Budget | Total OT | OT of people who did not ask | Most OT on one person | Reached 48 h |
+|---|---|---|---|---|
+| 120 s after autofill | 48 / 56 / 48 → 48 / 56 / 56 | 24 / 28 / 20 → **12 / 12 / 8** | 12 → **16–20** | 2/3 → 1/3 (proven in the app) |
+| 12,000 nodes | 48 / 56 / 48 → 56 / 56 / 56 | 16 / 28 / 20 → **16 / 8 / 0** | 12 → **20–28** | 2/3 → 0/3 |
+
+Volunteers first does what it says: overtime for people who did not ask for it
+falls by half or more, and the volunteers carry it, mostly L. Hillenberg and
+C. Hefron (up to 28 h on one person, a 68-hour week). Total overtime still ranks above
+the distribution, so a 48-hour week always beats a 56-hour one; but the search
+reached 48 h less often within the same budget, because rebuilds starting from
+weeks that load the volunteers rarely find the different structure of the
+48-hour week. The browser run with this default reached 48 h and proved it
+(max 20 h). No rule limits a volunteer's weekly hours beyond rest and
+consecutive-day rules; the manager sees every person's hours at approval.
+
 ### Trade-offs and regressions, stated plainly
 
 - **Lower measures.** Phase II ranks calendar rest (48-hour breaks, isolated
@@ -324,7 +353,7 @@ people without a 48-hour break fall slightly (e.g. `synth-locked` 9 → 6.7,
   (the exact model's 48-hour week has at most 8 h): under the Balanced overtime
   distribution volunteers count at half weight, so 12 h on a volunteer
   (L. Hillenberg in these weeks) can rank better than 8 h on someone who did not
-  ask. Under the *Even* setting the 8-hour spread ranks better.
+  ask. Volunteers first (now the default) pushes further in that direction.
 - **Runtime on easy rosters.** November 25 stops as soon as its search proves
   autofill's week cannot be beaten on the three searched objectives; Phase II
   keeps improving lower measures until its budget or idle limit, so a synthetic
@@ -338,26 +367,27 @@ people without a 48-hour break fall slightly (e.g. `synth-locked` 9 → 6.7,
 - **Memory:** peak heap per week is lower on the real rosters (e.g. 185 → 94 MB)
   and higher on easy synthetic rosters (18 → 52 MB) where November 25 stops
   early.
-- **Fast mode** varies between runs (48–64 h on the current roster in the
-  browser runs); it stops seconds after its last improvement.
+- **Fast mode** (since removed) varied between runs (48–64 h on the current
+  roster in the browser runs); it stopped seconds after its last improvement.
 
 ## 7. Browser acceptance
 
 `tools/browser-acceptance.py` drives the page in a real browser (Playwright),
 seeded with the current roster in a fresh profile, page served from a local web
-server. Chromium (Google Chrome for Testing 153, headless), final code: **28 of 28 checks
-passed**, no page errors:
+server. Chromium (Google Chrome for Testing 153, headless), final code after the
+2026-11-29 decisions: **28 of 28 checks passed**, no page errors:
 
-- Page loads; Fast/Balanced/Deep offered. AUTOFILL hands the week to the
-  optimizer, which runs in a Web Worker. Pause stops progress (counters frozen),
-  Resume continues.
+- Page loads with one Optimize button and no mode picker. AUTOFILL hands the
+  week to the optimizer, which runs in a Web Worker. Pause stops progress
+  (counters frozen), Resume continues.
 - The finished week is complete and valid and is staged for overtime approval;
-  Weeks found shows the comparison columns and why lower weeks rank below.
+  on the current roster it was **48 h of overtime and proven best** ("overtime
+  equals the lowest possible for this roster"). Weeks found shows the
+  comparison columns and why lower weeks rank below.
 - Denying overtime leaves the schedule unchanged; choosing a listed week and
   approving overtime applies it (68/68 positions).
 - The schedule persists across a reload. Removing an assignment and Undo work.
-  Dragging a roster employee into the open slot works (staged for overtime
-  approval because the week has overtime).
+  Dragging a roster employee into the open slot works.
 - Previous week and back keeps the live week. Saving a named week lists it.
 - Excel export: preview, then the workbook downloads (the page's download
   fallback; the browser's native save dialog cannot be automated).
@@ -365,14 +395,18 @@ passed**, no page errors:
   previous week is saved, the prior-week check confirmed and the overtime
   approved for that exact schedule, publishing succeeds and the saved
   publication prints (opened in its print window).
-- Deep mode runs and Cancel stops it without changing the schedule. Use best
-  now stops Balanced mode and stages the best week for approval.
+- Optimize runs and Cancel stops it without changing the schedule. Use best
+  now stops a run and stages the best week for approval.
 
-Observed: Fast mode results vary between runs on the current roster (48–64 h of
-overtime, 15–40 s, longer when autofill's week is incomplete) because it has no
-whole-week search and stops seconds after its last improvement; Balanced is the
-default for that reason. The step-by-step report is in
-[acceptance/2026-11-27-chromium.json](acceptance/2026-11-27-chromium.json).
+The step-by-step report is in
+[acceptance/2026-11-29-chromium.json](acceptance/2026-11-29-chromium.json).
+Two harness issues were found and worked around, neither in the app: opening
+the page as `file://` made Chromium under Playwright occasionally lose all
+localStorage on reload (verified with instrumented storage: no script removed
+anything), so the tool serves the page over HTTP; and a drag that has to scroll
+mid-drag can freeze headless Chromium (the page's JavaScript was idle when
+paused), so the tool uses a viewport tall enough to show the roster and the
+whole grid together.
 
 **Firefox** could not be installed in this environment (the Playwright Firefox
 download and system packages are blocked). Run the same check yourself:
@@ -383,21 +417,20 @@ python -m playwright install firefox chromium
 python tools/browser-acceptance.py --browser firefox --out acceptance-firefox
 ```
 
-It writes `report.json` and screenshots. Opening the page as `file://` (option
-`--file`) made Chromium under Playwright occasionally lose all of the page's
-localStorage on reload (verified with instrumented storage: no script removed
-anything); the tool therefore serves the page from a local web server.
+It writes `report.json` and screenshots.
 
 ## 8. Tests
 
-Full suite on the final code (Node 22): **407 tests, 407 passed, 0 failed**;
-golden snapshot 31/31 cases identical. New tests
+Full suite on the final code after the 2026-11-29 decisions (Node 22):
+**408 tests, 408 passed, 0 failed** (including the golden snapshot: 31/31
+schedules identical; its stored quality values were re-recorded for the new
+overtime-distribution default). New tests
 (`test-phase2-optimization.js`, run in CI) cover every defect in §2: carry-in
 kept fixed, floor with carry-in, locks and exclusions, neutral preference
 inheriting the default, `offerBound`, pool ordering independence and
 validation ranking, reproducibility, never worse than autofill, explanations
 and proof scope, locks and exclusions preserved through rebuilds, the
-shortfall rebuild, and `explainRanking`. The calendar-pattern test was
+shortfall rebuild, the proof at the overtime floor (current roster, exact 48-hour week), and `explainRanking`. The calendar-pattern test was
 rewritten for calendar semantics; the optimizer UI tests (pause, resume,
 cancel, stale and replaced runs, commit and overtime staging, validator
 rejection, Use best now, idle finish, canonical best, choosing a listed week)
@@ -405,30 +438,36 @@ replace the old complete-search panel tests.
 
 ## 9. Management decisions
 
-1. **Supervisor on weekday first shift** — keep "supervisor post only" (a
-   second Supervisor-qualified person cannot work that shift as Scale/Guard),
-   or allow it? Only the latter makes a second supervisor useful for coverage.
-2. **Overtime distribution default** — Balanced (current), Volunteers first or
-   Even. On rosters where overtime is unavoidable, Volunteers first puts more
-   of it on volunteers at the cost of a less even spread.
-3. **Fast mode** — keep as a quick draft (results vary) or remove it so every
-   run uses Balanced.
-4. **Carry-in rows** — make a schedule row overlapping the same person's
-   carried-in duty a rule error.
-5. **September roster** — if it is still relevant: cross-train one Scale (or
+Decided 2026-11-29 and applied on this branch:
+
+1. **Supervisor on weekday first shift: one supervisor-qualified person.** The
+   supervisor-only rule (`supervisor_slot`) stays; the second-supervisor
+   option in §5 is not pursued.
+2. **Overtime distribution: Volunteers first** is the default
+   (`DEFAULT_OVERTIME_DISTRIBUTION`). Balanced and Even remain selectable in
+   Settings; a site that saved a choice keeps it.
+3. **Always Balanced.** The mode picker, Fast draft and Deep were removed;
+   AUTOFILL and Optimize always run the one mode.
+4. **Old React component archived** as `archive/ShiftScheduler_1_.jsx`,
+   unchanged, with `archive/README.md` (§10).
+
+Still open:
+
+5. **Carry-in rows** — make a schedule row overlapping the same person's
+   carried-in duty a rule error (§2).
+6. **September roster** — if it is still relevant: cross-train one Scale (or
    allow first shift for L. Hillenburg / D. Pete), and consider a hire to cut
    the 88 h overtime floor to 48 h.
-6. **Old React component** — archive `ShiftScheduler_1_.jsx` (§10).
 
-## 10. ShiftScheduler_1_.jsx
+## 10. ShiftScheduler_1_.jsx (archived)
 
-The 679-line React component from the initial commit. It is not used by the
+The 679-line React component from the initial commit. It was not used by the
 working page, the tests or the tools. Its autofill fills slots greedily without
-rest, consecutive-day or 40-hour checks, it has no extended shifts, handoffs,
-PTO, locks, publication or approval records, and it reads and writes the old
-`shift_employees` / `shift_schedule` keys. It no longer represents the
-application and could mislead anyone importing it. It was left unchanged;
-archiving it (or labeling it "legacy prototype" in the README) is recommended.
+rest, consecutive-day or 40-hour checks; it has no extended shifts, handoffs,
+PTO, locks, publication or approval records; and it reads and writes the old
+`shift_employees` / `shift_schedule` keys. On management's decision it was
+moved unchanged to `archive/ShiftScheduler_1_.jsx` (history kept by `git mv`),
+with `archive/README.md` explaining why it must not run beside the application.
 
 ## 11. Reproduce
 

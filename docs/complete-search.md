@@ -1,13 +1,13 @@
-Autofill no longer treats the fast search's first complete week, or its attempt or plateau limit, as the end of schedule generation. It hands its week to the **optimizer** ([phase-2-optimization.md](phase-2-optimization.md)), which runs this complete search alongside exact rebuilds of parts of the week. The complete search looks for the complete week with the **least total overtime** (after supervisor 12-hour days and days off); when a week is already held, it only looks for strictly better weeks. The **Optimize** button (Fast draft / Balanced / Deep) starts the optimizer directly.
+Autofill no longer treats the fast search's first complete week, or its attempt or plateau limit, as the end of schedule generation. It hands its week to the **optimizer** ([phase-2-optimization.md](phase-2-optimization.md)), which runs this complete search alongside exact rebuilds of parts of the week. The complete search looks for the complete week with the **least total overtime** (after supervisor 12-hour days and days off); when a week is already held, it only looks for strictly better weeks. The **Optimize** button starts the optimizer directly.
 
 The implementation stays in the single HTML application. It adds no server, external solver package, account, or transmission of employee data.
 
 ## Manager workflow
 
 1. Set the week, roster, leave, rules, locks and autofill exclusions as usual. Wait for saves to finish.
-2. Use **AUTOFILL** (the fast search followed by the optimizer), or **Optimize** to improve the current draft. Choose the mode next to the button: **Balanced** (default), **Fast draft** (local search only, seconds) or **Deep** (long runs).
+2. Use **AUTOFILL** (the fast search followed by the optimizer), or **Optimize** to improve the current draft. There is one mode (management decision 2026-11-29).
 3. During the run, a progress panel shows the best week so far with its status (proven, best found or unknown), any proven staffing shortage, the overtime floor, elapsed time, rebuilds and combinations checked, and time since the last improvement. **Pause** keeps the run and **Resume** continues it. **Use best now** stops and applies the best week found so far (autofill's week if nothing better was found). **Cancel** ends it without applying anything.
-4. The run applies its best week on its own when it finishes or stops improving (Balanced: 60 seconds without a better week, at most 4 minutes; Fast: 4 seconds / 15 seconds; Deep: 5 / 30 minutes; paused time excluded).
+4. The run applies its best week on its own when it finishes or stops improving (60 seconds without a better week, at most 4 minutes; paused time excluded).
    **Weeks found** lists up to six meaningfully different weeks, best first, with when each was found and the measures managers compare (positions, day off, overtime, max overtime, overtime not asked for, doubles, people without a 48-hour break, quick turnarounds, shift changes, preferences, changes), and one line on why each ranks below the best. **View** shows a week person by day (the same duty codes as the Excel export, overtime days highlighted, anyone without a day off flagged); **Previous / Next** (or the arrow keys) step through the weeks. **Use this week** stops a running search and applies that week through the normal overtime approval, with the same hard-rule checks against the current draft. The list is kept until the next autofill, and hidden if the roster, rules or time off change.
 5. A found candidate goes through the existing independent validator and proposal commit path. Overtime is staged for manager approval; the solver cannot approve it or publish a week.
 6. Publish only through the existing publication review, including prior-week verification and saved approvals for that exact schedule.
@@ -51,20 +51,19 @@ The panel's heading says how the run ended; the line under it says what is prove
 
 | Heading | Meaning |
 | --- | --- |
-| Optimizing (mode): … | Work remains; there is no infeasibility conclusion. |
+| Optimizing: complete search and neighborhood rebuilds | Work remains; there is no infeasibility conclusion. |
 | Optimizer stopped | The inputs could not be modeled (the reasons are listed); correct them and start again. |
 | Optimization paused | The run is kept in memory and can be resumed with unchanged inputs. |
-| Finished — no better week for m:ss | No better week appeared for the mode's idle time; the best week was applied. |
-| Finished | The run ended on its own (nothing left to improve, or the mode's time cap). |
+| Finished — no better week for m:ss | No better week appeared for 60 seconds; the best week was applied. |
+| Finished | The run ended on its own (nothing left to improve, or the 4-minute cap). |
 | Stopped — best week applied | You chose **Use best now**. |
 | Optimization cancelled | Nothing was applied; no feasibility conclusion was reached. |
 | Inputs changed — start a new optimization | The roster, rules, time off or draft changed; the old run cannot apply its result. |
 
 | Status line | Meaning |
 | --- | --- |
-| Proven best for supervisor 12-hour days, people with a day off and total overtime | Complete and valid; the whole-week search exhausted its tree. Lower measures were improved by local search, not proven. |
-| Complete and valid; the best found within the search so far. Not proven optimal. | Balanced or Deep before a proof. |
-| Complete and valid; improved by local search (fast mode). Not proven optimal. | Fast draft. |
+| Proven best for supervisor 12-hour days, people with a day off and total overtime | Complete and valid; either the whole-week search exhausted its tree, or the week has no supervisor 12-hour days, everyone has a day off and its overtime equals the lowest possible ("overtime equals the lowest possible for this roster"). Lower measures were improved by local search, not proven. |
+| Complete and valid; the best found within the search so far. Not proven optimal. | No proof (yet). |
 | Proven infeasible | No complete week exists in the search's duty menu with the current rules, locks and exclusions. |
 | No complete week found yet; whether one exists is not known. | The best draft is applied as a draft with its issues listed. |
 | Proven staffing shortage | Some role hours cannot be covered by anyone; the week leaves only those uncovered (still reported as gaps). |

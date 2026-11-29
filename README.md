@@ -33,12 +33,11 @@ Every shift must include at minimum:
 
 ## Files
 - `ShiftScheduler_latest loop.html` — the application (standalone HTML)
-- `ShiftScheduler_1_.jsx` — early React prototype from the first commit; it does not implement the current rules (rest, PTO, extended shifts, approvals, publication). See `docs/phase-2-optimization.md` §10.
+- `archive/` — the first-commit React prototype, kept for history only (see `archive/README.md`)
 
 ## Getting Started
 Open `ShiftScheduler_latest loop.html` in a browser. **AUTOFILL** builds a week and
-hands it to the optimizer; **Optimize** (Fast draft / Balanced / Deep) improves the
-current draft. Overtime always needs a manager's approval before it is applied.
+hands it to the optimizer; **Optimize** improves the current draft. Overtime always needs a manager's approval before it is applied.
 How the optimizer works and what it proves: `docs/phase-2-optimization.md`.
 
 ## Weekly Excel Export

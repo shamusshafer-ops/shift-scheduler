@@ -7,7 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 No build step is needed. Open `ShiftScheduler_latest loop.html` directly in a browser. Babel transpiles JSX at runtime via CDN.
 
 - **Working file:** `ShiftScheduler_latest loop.html` (~11,800 lines) — the only HTML file; `ShiftScheduler_latest.html` was removed
-- **React component:** `ShiftScheduler_1_.jsx` (for import into a React project)
+- **Archived:** `archive/ShiftScheduler_1_.jsx` — the first-commit React prototype; not used, not maintained (see `archive/README.md`)
 
 ## Architecture
 
@@ -32,7 +32,7 @@ The autofill system is a constraint satisfaction solver with multiple passes:
 3. **CSP autofill + bottleneck prioritization** — fills hardest-to-cover slots first
 4. **Directed Local Search (smart swapping)** — post-fill optimization via swaps
 5. **Complete search** (`createCompleteScheduleSearch`) — branch and bound over the duty menu; proves supervisor 12h days, seven-day weeks and total overtime, then `polishSearchWeek` improves the rest
-6. **Optimizer** (`createScheduleOptimizer`) — what AUTOFILL hands its week to and the **Optimize** button runs (Fast / Balanced / Deep): a validated pool of weeks, adaptive large-neighborhood search that rebuilds parts of the week exactly with the complete search, plus the whole-week search for proofs; runs in a Web Worker (`createOptimizerRunner`, `runOptimizerWorker`). `coverageCapability` proves structural shortages first. See `docs/phase-2-optimization.md`.
+6. **Optimizer** (`createScheduleOptimizer`) — what AUTOFILL hands its week to and the **Optimize** button runs (one mode, Balanced: stops 60 s after the last better week, 4 minutes at most): a validated pool of weeks, adaptive large-neighborhood search that rebuilds parts of the week exactly with the complete search, plus the whole-week search for proofs; runs in a Web Worker (`createOptimizerRunner`, `runOptimizerWorker`). `coverageCapability` proves structural shortages first. See `docs/phase-2-optimization.md`.
 
 All passes rank weeks with one lexicographic objective, `QUALITY` / `scheduleQuality` (per person: `employeeQuality`). See `docs/scheduling-intelligence.md` for the hierarchy, the audit and benchmark results, `docs/complete-search.md` for the search and `docs/phase-2-optimization.md` for the optimizer, roster feasibility and Phase II results. Benchmark changes with `node tools/bench-scheduler.js --repo <checkout> --out file.json` (budgets: `--budget nodes --nodes N` or `--budget time --seconds S`) and compare two runs with `--compare a.json b.json`. Exact offline analysis of one week: `tools/export-duty-model.js` + `tools/feasibility_cpsat.py` (OR-Tools CP-SAT). Browser check: `tools/browser-acceptance.py`.
 
@@ -55,6 +55,10 @@ Employee objects include: qualifications, employmentType, unavailableDays, block
 - Every shift requires exactly 3 regular staff; first shift Monday through Friday requires 1 additional dedicated Supervisor (4 total). No other shift may exceed 3 people, including partial overlap from extended duties and handoffs.
 - Every shift must have 1 Medic, 1 Scale, and 1 other (Guard/2nd Medic/2nd Scale)
 - Overtime requires explicit approval (OvertimeModal workflow)
+- The site has one Supervisor-qualified employee; a Supervisor-qualified employee works weekday first shift only in the supervisor post (`supervisor_slot` policy; confirmed by management 2026-11-29)
+
+### Management settings (soft rules)
+- Overtime distribution default: **Volunteers first** (`DEFAULT_OVERTIME_DISTRIBUTION`); Balanced and Even remain selectable in Settings. Ranks below total overtime, so it never adds overtime.
 
 ### Key UI Components
 - `ScheduleGrid` — main weekly grid with slot assignment
