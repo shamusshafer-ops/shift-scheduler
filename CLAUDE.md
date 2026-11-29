@@ -73,6 +73,8 @@ Employee objects include: qualifications, employmentType, unavailableDays, block
 ### Schedule output
 The Excel export (`buildScheduleExportModel`), its preview, the Weeks found view and the printed publication mark one Medic (blue day cell) and one Scale (`-` after the shift code) per shift per day, chosen by `shiftRoleHolders` (stable for a given week).
 
+The Excel export and its preview follow the site's paper schedule (photo of the Nov 29–Dec 5 sheet, 2026-11-29): green header (`Nov 29th-Dec 5th`, superscript ordinals), Calibri 16, white/grey banded rows, blue name and hours for Medical-qualified people, lighter blue Medic day, dark green `Off` / `Class`, one blank row after the first-shift group, `OT:` total and yellow date, the supervisor notice and the legend. Yellow marks the duty past 48 worked hours (`SCHEDULE_EXPORT_YELLOW_AFTER_HOURS`); salmon only for conflicts with leave or class. The cell model carries `borders`, `italic`, `size`, `indent` and rich-text `parts`; each day cell has a `mark` (`medic`, `overtime`, `attention`, `leave` or empty).
+
 ## Rosters
 `fixtures/roster-2026-10-15.json` is the current operational roster (13 people, exported 2026-11-27); benchmark scenario `real-current`. `fixtures/roster-2026-09-27.json` is the previous 12-person roster (`real-0927`).
 

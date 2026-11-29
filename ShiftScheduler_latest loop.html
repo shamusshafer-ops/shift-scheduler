@@ -5010,10 +5010,18 @@ function publicationRows(snapshot) {
 }
 // One presentation model owns both the Excel preview and downloaded workbook.
 // Labels describe actual continuous duty, not the name of an extended pair.
+// The layout follows the site's paper schedule: green header, white/grey banded
+// rows, blue names for Medical-qualified people, a lighter blue day for the
+// shift's Medic, "-" after the code for the shift's Scale, dark green Off/Class.
 const SCHEDULE_EXPORT_COLORS = {
-  header: '#92B86B', medical: '#B8CCE4', body: '#E7E6E1', white: '#FFFFFF',
-  overtime: '#FFF200', attention: '#E9987E', leave: '#92C46D', border: '#777777',
+  header: '#9BBB59', medical: '#B8CCE4', medic: '#DCE6F1', band: '#D9D9D9', white: '#FFFFFF',
+  overtime: '#FFFF00', attention: '#E2A07C', leave: '#77933C', border: '#000000', muted: '#595959',
 };
+// Yellow marks the duty that takes a person past this many worked hours. Six
+// regular shifts (48 h) is the site's routine week, so yellow shows overtime
+// beyond it; the OT total still counts every hour past 40.
+const SCHEDULE_EXPORT_YELLOW_AFTER_HOURS = 48;
+const SCHEDULE_EXPORT_FONT = 'Calibri';
 function scheduleExportEscape(value) {
   return String(value ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '')
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -5030,7 +5038,29 @@ function scheduleExportDutyLabel(duty) {
   if (length === 8 && [6, 14, 22].includes(start)) return String([6, 14, 22].indexOf(start) + 1);
   if (length === 16 && start === 6) return '1+2';
   if (length === 16 && start === 14) return '2+3';
-  return `${scheduleExportClock(duty.start)}–${scheduleExportClock(duty.end)}`;
+  return `${scheduleExportClock(duty.start)}-${scheduleExportClock(duty.end)}`;
+}
+function scheduleExportOrdinal(n) {
+  const tens = n % 100;
+  return tens >= 11 && tens <= 13 ? 'th' : ({1:'st', 2:'nd', 3:'rd'})[n % 10] || 'th';
+}
+// Approximate Calibri text width in points (narrow, wide and capital letters).
+function scheduleExportTextWidth(text, size) {
+  let em = 0;
+  for (const ch of String(text)) em += /[ .,:;!|ilIjft'()\[\]-]/.test(ch) ? 0.3 : /[MWmw@]/.test(ch) ? 0.82 : /[A-Z]/.test(ch) ? 0.58 : 0.5;
+  return em * size;
+}
+// Rows high enough for the wrapped text of every cell.
+function scheduleExportRowHeight(cells, widths, minimum) {
+  let col = 0, height = minimum;
+  for (const c of cells) {
+    const span = c.span || 1, width = widths.slice(col, col + span).reduce((a, b) => a + b, 0), size = c.size || 11;
+    col += span;
+    const room = Math.max(size, width - 4 - (c.indent ? 8 : 0));
+    const lines = String(c.value ?? '').split('\n').reduce((n, line) => n + Math.max(1, Math.ceil(scheduleExportTextWidth(line, size) / room)), 0);
+    height = Math.max(height, Math.ceil(lines * size * 1.22 + 4));
+  }
+  return height;
 }
 function buildScheduleExportModel(input, generatedOn = localISODate(new Date())) {
   const {employees = [], schedule = {}, handoffs = [], trainingBlocks = [], timeOffReqs = [], weekStart} = input;
@@ -5039,15 +5069,17 @@ function buildScheduleExportModel(input, generatedOn = localISODate(new Date()))
   const C = SCHEDULE_EXPORT_COLORS;
   const dates = weekDatesISO(weekStart);
   const formatDate = iso => { const [y,m,d] = iso.split('-'); return `${Number(m)}/${Number(d)}/${y}`; };
-  const monthDate = iso => new Date(iso + 'T12:00:00Z').toLocaleDateString('en-US', {month:'short',day:'numeric',timeZone:'UTC'});
+  const month = iso => new Date(iso + 'T12:00:00Z').toLocaleDateString('en-US', {month:'short',timeZone:'UTC'});
   const intervals = collectCoverageIntervals(schedule, extShifts, handoffs);
   const accounting = buildWeeklyAccounting(employees, schedule, extShifts, handoffs, timeOffReqs, weekStart);
   // One Medic (blue day) and one Scale ("-" after the code) per shift.
   const holders = shiftRoleHolders({ employees, schedule, extShifts, handoffs, weekStart });
-  const cell = (value, fill = C.body, extra = {}) => ({value, fill, ...extra});
-  const row = (cells, height = 23) => ({cells, height});
+  const BODY = 16, widths = [110,76,77,77,77,77,77,77,77];
+  const cell = (value, fill = C.white, extra = {}) => ({value, fill, size:BODY, ...extra});
+  const row = (cells, height = 24) => ({cells, height});
   const shortName = emp => { const words = String(emp.name || emp.id).trim().split(/\s+/); return words.length > 1 ? `${words[0][0]}. ${words.slice(1).join(' ')}` : words[0]; };
   const abbreviated = employees.map(shortName);
+  const week = {start:0, end:7 * 24};
   const employeeRows = employees.map(emp => {
     const own = intervals.filter(i => i.employeeId === emp.id).sort((a,b) => a.start - b.start || a.end - b.end);
     const duties = [];
@@ -5064,8 +5096,11 @@ function buildScheduleExportModel(input, generatedOn = localISODate(new Date()))
     const medical = (emp.qualifications || []).includes('Medical');
     const leave = timeOffReqs.filter(r => r.empId === emp.id && r.status === 'approved')
       .flatMap(r => timeOffIntervals(r,weekStart).map(span => ({...span, request:r})));
+    const classes = trainingBlocks.filter(t => t.empId === emp.id && DAYS.includes(t.day));
+    // Someone with no work, leave or class this week gets a blank row, as on paper.
+    const idle = !own.length && !classes.length && !leave.some(l => intervalsOverlap(l, week));
     let cumulative = 0;
-    for (const duty of duties) { cumulative += duty.end - duty.start; duty.overtime = cumulative > 40; }
+    for (const duty of duties) { cumulative += duty.end - duty.start; duty.overtime = cumulative > SCHEDULE_EXPORT_YELLOW_AFTER_HOURS; }
     const cells = DAYS.map((day,di) => {
       // Out-of-week pair halves remain visible with an explicit start-day label.
       const dayDuties = duties.filter(d => Math.max(0, Math.min(6, Math.floor(d.start / 24))) === di);
@@ -5078,80 +5113,119 @@ function buildScheduleExportModel(input, generatedOn = localISODate(new Date()))
       const calendarSpan = {start:di*24,end:(di+1)*24};
       const dayLeave = leave.filter(l => intervalsOverlap(l, calendarSpan));
       for (const l of dayLeave) {
-        const label = l.request.type === 'vacation' ? 'Vac' : 'Off';
-        parts.push(l.start <= calendarSpan.start && l.end >= calendarSpan.end ? label :
-          `${label} ${scheduleExportClock(Math.max(l.start,calendarSpan.start))}–${scheduleExportClock(Math.min(l.end,calendarSpan.end))}`);
+        parts.push(l.start <= calendarSpan.start && l.end >= calendarSpan.end ? 'Off' :
+          `Off ${scheduleExportClock(Math.max(l.start,calendarSpan.start))}-${scheduleExportClock(Math.min(l.end,calendarSpan.end))}`);
       }
-      const training = trainingBlocks.filter(t => t.empId === emp.id && t.day === day);
-      parts.push(...training.map(t => `TRN ${scheduleExportClock(t.startHour)}–${scheduleExportClock(t.startHour+t.durationHours)}`));
+      const training = classes.filter(t => t.day === day);
+      parts.push(...training.map(t => t.durationHours >= 8 ? 'Class' : `Class ${scheduleExportClock(t.startHour)}-${scheduleExportClock(t.startHour+t.durationHours)}`));
       const conflict = leave.some(l => dayDuties.some(d => intervalsOverlap(d,l))) ||
         dayLeave.some(l => own.some(d => intervalsOverlap(d,l) && intervalsOverlap(d,calendarSpan))) ||
         dayLeave.some(l => training.some(t => intervalsOverlap(l,{start:di*24+t.startHour,end:di*24+t.startHour+t.durationHours})));
-      const offShift = own.some(i => i.source === 'regular' && Math.floor(i.start/24) === di &&
-        i.start % 24 !== {first:6,second:14,third:22}[primary]);
-      const unusual = dayDuties.some(d => !['1','2','3','12A','12P','1+2','2+3'].includes(scheduleExportDutyLabel(d)) || d.start < 0 || d.start >= 168);
       const medic = dayDuties.some(d => holders.some(h => h.role === 'Medical' && h.employeeId === emp.id && intervalsOverlap(h, d)));
-      // A conflict with leave or training stays red; otherwise the shift's medic
-      // shows blue (over the off-shift, unusual-hours and overtime colors), so
-      // both roles can be checked at a glance.
-      const fill = conflict ? C.attention : medic ? C.medical : offShift || unusual ? C.attention : dayDuties.some(d => d.overtime) ? C.overtime : dayLeave.length ? C.leave : C.body;
-      return cell([...new Set(parts)].join('\n') || 'x', fill);
+      // A conflict with leave or training needs attention; otherwise the shift's
+      // Medic shows blue (over yellow), so coverage can be checked at a glance.
+      const mark = conflict ? 'attention' : medic ? 'medic' : dayDuties.some(d => d.overtime) ? 'overtime' :
+        dayLeave.length || (training.length && !dayDuties.length) ? 'leave' : '';
+      // The fill is set with the row's band once the rows are in order.
+      return {...cell([...new Set(parts)].join('\n') || (idle ? '' : 'x'), null), mark};
     });
+    // Below 40 worked hours the hours cell says what makes up the rest.
+    const tags = hours.workedHours < FT_MIN_HOURS ? [hours.ptoChargedHours > 0 && 'PTO', classes.length && 'Class'].filter(Boolean) : [];
     const rank = SHIFTS.findIndex(s => s.id === primary);
-    return {emp, primary, rank:(emp.qualifications || []).includes('Supervisor') && primary === 'first' ? -1 : rank,
+    return {emp, primary, medical, rank:(emp.qualifications || []).includes('Supervisor') && primary === 'first' ? -1 : rank,
       name:abbreviated.filter(n => n === shortName(emp)).length > 1 ? emp.name : shortName(emp),
-      nameFill:medical ? C.medical : C.body, cells, duties, ...hours};
+      hoursText: idle ? '' : tags.length ? `${hours.workedHours}+${tags.join('+')}` : hours.workedHours,
+      nameFill:null, cells, duties, ...hours};
   }).sort((a,b) => a.rank - b.rank);
-  const weekLabel = `${monthDate(dates[0])} – ${monthDate(dates[6])}, ${dates[6].slice(0,4)}`;
-  const main = [row([cell(weekLabel,C.header,{span:2,bold:true}), ...dates.map((date,i) => cell(`${DAYS[i]}\n${Number(date.slice(8))}`,C.header,{bold:true}))],38)];
-  let previous = null;
-  for (const r of employeeRows) {
-    if (previous !== null && previous !== r.primary) main.push(row(Array.from({length:9},() => cell('',C.white)),9));
-    previous = r.primary;
-    const name = cell(r.name,r.nameFill,{align:'Left'}), hours = cell(r.workedHours,r.nameFill);
-    main.push(row([name,hours,...r.cells],Math.max(23,Math.ceil(String(r.name).length/23)*13+6,
-      ...r.cells.map(c => String(c.value).split('\n').reduce((n,line)=>n+Math.max(1,Math.ceil(line.length/15)),0)*13+6))));
-  }
   const totalOvertime = employeeRows.reduce((n,r) => n + Math.max(0,r.workedHours-40),0);
-  main.push(row([cell(`OT: ${totalOvertime}h`,C.body,{span:2}),cell('DRAFT • Not published',C.body,{span:5}),cell(formatDate(generatedOn),C.overtime,{span:2})],21));
-  main.push(row([cell('Any changes to this schedule must be approved by a Supervisor in advance.',C.overtime,{span:9,bold:true})],24));
-  main.push(row([cell('',C.white,{span:9})],12));
-  main.push(row([cell('Medical',C.medical,{span:2}),cell('Overtime',C.overtime,{span:2}),cell('Attention',C.attention,{span:2}),cell('Requested Off',C.leave,{span:3})],22));
-  main.push(row([cell('1 = 6A–2P   •   2 = 2P–10P   •   3 = 10P–6A   •   12A = 6A–6P   •   12P = 6P–6A   •   1- = that shift\'s Scale',C.white,{span:9})],21));
-  main.push(row([cell('Blue day = that shift\'s Medic (blue name = Medical qualified). Yellow = duty past 40 weekly work hours. Hours = worked hours; PTO is separate. Overnight duty is shown on its start day.',C.white,{span:9})],36));
-  const summary = [row(['Employee','Type','Qualifications','Work hours','PTO hours','Total credit','OT hours','Status'].map(v => cell(v,C.header,{bold:true})),30)];
-  for (const r of employeeRows) summary.push(row([
-    cell(r.emp.name,C.body,{align:'Left'}),cell(r.emp.employmentType || ''),cell((r.emp.qualifications || []).join(', ')),
-    cell(r.workedHours),cell(r.ptoChargedHours),cell(r.creditedHours),cell(Math.max(0,r.workedHours-40)),cell(r.status),
-  ],Math.max(23,Math.ceil(String(r.emp.name).length/20)*13+6,Math.ceil((r.emp.qualifications || []).join(', ').length/22)*13+6,
-    Math.ceil(String(r.status).length/20)*13+6,Math.ceil(String(r.emp.employmentType || '').length/12)*13+6)));
-  summary.push(row([cell('TOTAL',C.header,{span:3,bold:true}),...['workedHours','ptoChargedHours','creditedHours'].map(k => cell(employeeRows.reduce((n,r)=>n+r[k],0),C.header,{bold:true})),cell(totalOvertime,C.header,{bold:true}),cell('',C.header)]));
-  summary.push(row([cell('Training is shown on the schedule but is not included in worked-hour accounting.',C.white,{span:8})],25));
+
+  // Header: "Nov 29th-Dec 5th", then each day with its date.
+  const [first, last] = [dates[0], dates[6]].map(iso => Number(iso.slice(8)));
+  const titleParts = [{text:`${month(dates[0])} ${first}`},{text:scheduleExportOrdinal(first),sup:true},
+    {text:`-${month(dates[6])} ${last}`},{text:scheduleExportOrdinal(last),sup:true}];
+  const main = [row([cell(titleParts.map(p => p.text).join(''),C.header,{span:2,parts:titleParts}),
+    ...dates.map((date,i) => cell(`${DAYS[i]}\n${Number(date.slice(8))}`,C.header,{size:15}))],46)];
+
+  // Body rows alternate white and grey; the name and hours of a Medical-qualified
+  // person are blue. No line between a name and its hours.
+  const MARK_FILL = {medic:C.medic, overtime:C.overtime, attention:C.attention, leave:C.leave};
+  const band = () => (main.length - 1) % 2 ? C.band : C.white;
+  const nameCell = (value, fill, extra = {}) => cell(value, fill, {align:'Left', indent:1, borders:'TBL', ...extra});
+  const hoursCell = (value, fill, extra = {}) => cell(value, fill, {align:'Right', indent:1, borders:'TBR', ...extra});
+  const blankRow = () => { const fill = band(); main.push(row([nameCell('',fill), hoursCell('',fill), ...DAYS.map(() => cell('',fill))])); };
+  let previousRank = null;
+  for (const r of employeeRows) {
+    // One blank row after the first-shift group.
+    if (previousRank !== null && previousRank <= 0 && r.rank > 0) blankRow();
+    previousRank = r.rank;
+    const fill = band();
+    r.nameFill = r.medical ? C.medical : fill;
+    for (const c of r.cells) c.fill = MARK_FILL[c.mark] || fill;
+    const cells = [nameCell(r.name,r.nameFill), hoursCell(r.hoursText,r.nameFill), ...r.cells];
+    main.push(row(cells, scheduleExportRowHeight(cells, widths, 24)));
+  }
+  blankRow();
+  { const fill = band();
+    main.push(row([nameCell('',fill), hoursCell(`OT:${totalOvertime}`,fill,{italic:true,size:12}),
+      ...DAYS.slice(0,6).map(() => cell('',fill)), cell(formatDate(generatedOn),C.overtime,{size:12})])); }
+  main.push(row([cell('',C.white,{borders:'TL'}),
+    cell('Any changes to this schedule must be approved by a Supervisor in advance*',C.overtime,{span:6,size:14,borders:'T'}),
+    cell('',C.white,{borders:'T'}), cell('',C.white,{borders:'TR'})],24));
+  main.push(row([cell('',C.white,{span:9,borders:'LRB'})],12));
+  main.push(row([cell('',C.white,{span:9,borders:''})],18));
+  main.push(row([cell('',C.white,{span:2,borders:''}),
+    ...[['Medical',C.medical],['Overtime',C.overtime],['Attention',C.attention],['Requested Off',C.leave]].map(([v,f]) => cell(v,f,{size:12})),
+    cell('',C.white,{borders:''}), cell('DRAFT • not published',C.white,{span:2,borders:'',size:9,italic:true,color:C.muted,align:'Right'})],22));
+
+  const sumCell = (value, fill = C.white, extra = {}) => ({value, fill, size:11, ...extra});
+  const sumWidths = [130,76,140,60,60,70,55,125];
+  const summary = [row(['Employee','Type','Qualifications','Work hours','PTO hours','Total credit','OT hours','Status'].map(v => sumCell(v,C.header,{bold:true})),30)];
+  for (const r of employeeRows) {
+    const cells = [sumCell(r.emp.name,C.white,{align:'Left'}),sumCell(r.emp.employmentType || ''),sumCell((r.emp.qualifications || []).join(', ')),
+      sumCell(r.workedHours),sumCell(r.ptoChargedHours),sumCell(r.creditedHours),sumCell(Math.max(0,r.workedHours-40)),sumCell(r.status)];
+    summary.push(row(cells, scheduleExportRowHeight(cells, sumWidths, 23)));
+  }
+  summary.push(row([sumCell('TOTAL',C.header,{span:3,bold:true}),...['workedHours','ptoChargedHours','creditedHours'].map(k => sumCell(employeeRows.reduce((n,r)=>n+r[k],0),C.header,{bold:true})),sumCell(totalOvertime,C.header,{bold:true}),sumCell('',C.header)]));
+  summary.push(row([sumCell('Training is shown on the schedule but is not included in worked-hour accounting.',C.white,{span:8})],25));
   return {weekStart, employeeRows, totalOvertime, sheets:[
-    {name:'Weekly Schedule',widths:[140,36,77,77,77,77,77,77,77],rows:main},
-    {name:'Employee Hours',widths:[130,76,140,60,60,70,55,125],rows:summary},
+    {name:'Weekly Schedule',widths,rows:main},
+    {name:'Employee Hours',widths:sumWidths,rows:summary},
   ]};
 }
+const SCHEDULE_EXPORT_SIDES = {T:'top', B:'bottom', L:'left', R:'right'};
 function scheduleExportHtml(model) {
   const esc = scheduleExportEscape, C = SCHEDULE_EXPORT_COLORS;
+  const text = c => c.parts ? c.parts.map(p => p.sup ? `<sup>${esc(p.text)}</sup>` : esc(p.text)).join('') : esc(c.value);
+  const style = c => {
+    const sides = c.borders ?? 'TBLR';
+    return Object.entries(SCHEDULE_EXPORT_SIDES).map(([k,side]) => `border-${side}:${sides.includes(k) ? `1px solid ${C.border}` : 'none'}`).join(';') +
+      `;padding:1px ${c.indent ? 7 : 3}px;overflow-wrap:anywhere;white-space:pre-line;text-align:${(c.align || 'Center').toLowerCase()};vertical-align:middle;` +
+      `background:${c.fill};font-size:${c.size || 11}pt;font-weight:${c.bold ? 'bold' : 'normal'};font-style:${c.italic ? 'italic' : 'normal'};color:${c.color || '#000'}`;
+  };
   return model.sheets.map(sheet => `<section style="margin-bottom:24px"><h3 style="font:14px Arial;color:#222">${esc(sheet.name)}</h3>` +
-    `<table aria-label="${esc(sheet.name)}" style="border-collapse:collapse;table-layout:fixed;width:${sheet.widths.reduce((a,b)=>a+b,0)}pt;font:11pt Arial;color:#111">` +
+    `<table aria-label="${esc(sheet.name)}" style="border-collapse:collapse;table-layout:fixed;width:${sheet.widths.reduce((a,b)=>a+b,0)}pt;font-family:${SCHEDULE_EXPORT_FONT},Carlito,'Segoe UI',Arial,sans-serif;line-height:1.15;color:#000">` +
     `<colgroup>${sheet.widths.map(w=>`<col style="width:${w}pt">`).join('')}</colgroup><tbody>` +
-    sheet.rows.map(r=>`<tr style="height:${r.height}pt">${r.cells.map(c=>`<td colspan="${c.span || 1}" style="border:1px solid ${C.border};padding:3px 5px;overflow-wrap:anywhere;white-space:pre-line;text-align:${(c.align || 'Center').toLowerCase()};vertical-align:middle;background:${c.fill};font-weight:${c.bold ? 'bold' : 'normal'}">${esc(c.value)}</td>`).join('')}</tr>`).join('') + '</tbody></table></section>').join('');
+    sheet.rows.map(r=>`<tr style="height:${r.height}pt">${r.cells.map(c=>`<td colspan="${c.span || 1}" style="${style(c)}">${text(c)}</td>`).join('')}</tr>`).join('') + '</tbody></table></section>').join('');
 }
 function scheduleExportXml(model) {
   const esc = scheduleExportEscape, styles = new Map();
   const styleId = c => {
-    const key = JSON.stringify([c.fill,c.align || 'Center',!!c.bold]);
+    const key = JSON.stringify([c.fill,c.align || 'Center',!!c.bold,!!c.italic,c.size || 11,c.color || '#000000',c.borders ?? 'TBLR',c.indent || 0]);
     if (!styles.has(key)) styles.set(key,{id:'s'+styles.size,cell:c});
     return styles.get(key).id;
   };
+  // Rich text (the title's superscript ordinals) uses SpreadsheetML's HTML runs.
+  const data = c => c.parts ? `<ss:Data ss:Type="String" xmlns="http://www.w3.org/TR/REC-html40">${c.parts.map(p => p.sup ? `<Sup>${esc(p.text)}</Sup>` : esc(p.text)).join('')}</ss:Data>` :
+    `<Data ss:Type="${typeof c.value === 'number' ? 'Number' : 'String'}">${esc(c.value).replace(/\n/g, '&#10;')}</Data>`;
   const sheets = model.sheets.map(sheet => `<Worksheet ss:Name="${esc(sheet.name)}"><Table>` +
     sheet.widths.map(w=>`<Column ss:Width="${w}"/>`).join('') + sheet.rows.map(r=>`<Row ss:AutoFitHeight="0" ss:Height="${r.height}">` +
-      r.cells.map(c=>`<Cell ss:StyleID="${styleId(c)}"${c.span > 1 ? ` ss:MergeAcross="${c.span-1}"` : ''}><Data ss:Type="${typeof c.value === 'number' ? 'Number' : 'String'}">${esc(c.value)}</Data></Cell>`).join('') + '</Row>').join('') +
-    '</Table><WorksheetOptions xmlns="urn:schemas-microsoft-com:office:excel"><PageSetup><Layout x:Orientation="Landscape"/><PageMargins x:Bottom="0.3" x:Left="0.3" x:Right="0.3" x:Top="0.3"/></PageSetup><FitToPage/><Print><PaperSizeIndex>1</PaperSizeIndex><FitWidth>1</FitWidth><FitHeight>0</FitHeight></Print><FreezePanes/><FrozenNoSplit/><SplitHorizontal>1</SplitHorizontal><TopRowBottomPane>1</TopRowBottomPane><SplitVertical>2</SplitVertical><LeftColumnRightPane>2</LeftColumnRightPane><ActivePane>0</ActivePane><DoNotDisplayGridlines/></WorksheetOptions></Worksheet>').join('');
-  const styleXml = [...styles.values()].map(({id,cell:c}) => `<Style ss:ID="${id}"><Alignment ss:Horizontal="${c.align || 'Center'}" ss:Vertical="Center" ss:WrapText="1"/><Font ss:FontName="Arial" ss:Size="11" ss:Color="#111111"${c.bold ? ' ss:Bold="1"' : ''}/><Interior ss:Color="${c.fill}" ss:Pattern="Solid"/><Borders>${['Bottom','Left','Right','Top'].map(p=>`<Border ss:Position="${p}" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="${SCHEDULE_EXPORT_COLORS.border}"/>`).join('')}</Borders></Style>`).join('');
-  return `<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet" xmlns:x="urn:schemas-microsoft-com:office:excel"><Styles>${styleXml}</Styles>${sheets}</Workbook>`;
+      r.cells.map(c=>`<Cell ss:StyleID="${styleId(c)}"${c.span > 1 ? ` ss:MergeAcross="${c.span-1}"` : ''}>${data(c)}</Cell>`).join('') + '</Row>').join('') +
+    '</Table><WorksheetOptions xmlns="urn:schemas-microsoft-com:office:excel"><PageSetup><Layout x:Orientation="Landscape" x:CenterHorizontal="1"/><PageMargins x:Bottom="0.4" x:Left="0.4" x:Right="0.4" x:Top="0.4"/></PageSetup><FitToPage/><Print><PaperSizeIndex>1</PaperSizeIndex><FitWidth>1</FitWidth><FitHeight>1</FitHeight></Print><FreezePanes/><FrozenNoSplit/><SplitHorizontal>1</SplitHorizontal><TopRowBottomPane>1</TopRowBottomPane><SplitVertical>2</SplitVertical><LeftColumnRightPane>2</LeftColumnRightPane><ActivePane>0</ActivePane><DoNotDisplayGridlines/></WorksheetOptions></Worksheet>').join('');
+  const position = {T:'Top', B:'Bottom', L:'Left', R:'Right'};
+  const styleXml = [...styles.values()].map(({id,cell:c}) => `<Style ss:ID="${id}"><Alignment ss:Horizontal="${c.align || 'Center'}" ss:Vertical="Center" ss:WrapText="1"${c.indent ? ` ss:Indent="${c.indent}"` : ''}/>` +
+    `<Font ss:FontName="${SCHEDULE_EXPORT_FONT}" x:Family="Swiss" ss:Size="${c.size || 11}" ss:Color="${c.color || '#000000'}"${c.bold ? ' ss:Bold="1"' : ''}${c.italic ? ' ss:Italic="1"' : ''}/>` +
+    `<Interior ss:Color="${c.fill}" ss:Pattern="Solid"/><Borders>${[...(c.borders ?? 'TBLR')].map(k=>`<Border ss:Position="${position[k]}" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="${SCHEDULE_EXPORT_COLORS.border}"/>`).join('')}</Borders></Style>`).join('');
+  return `<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns:html="http://www.w3.org/TR/REC-html40"><Styles>${styleXml}</Styles>${sheets}</Workbook>`;
 }
 
 function publicationPrintHtml(record, approvals=record.approvals) {
@@ -14779,8 +14853,7 @@ function WeekPreviewModal({ entries, index, onIndex, onClose, onUse, appliedId, 
     const key = e => { if (e.key === "Escape") onClose(); else if (e.key === "ArrowLeft" && index > 0) onIndex(index - 1); else if (e.key === "ArrowRight" && index < entries.length - 1) onIndex(index + 1); };
     document.addEventListener("keydown", key); return () => document.removeEventListener("keydown", key);
   }, [index, entries.length]);
-  const C = SCHEDULE_EXPORT_COLORS;
-  const tint = fill => fill === C.overtime ? "var(--ss-warning-dim)" : fill === C.attention ? "var(--ss-danger-dim)" : fill === C.medical ? "rgba(120,160,225,0.32)" : "transparent";
+  const tint = c => ({ overtime: "var(--ss-warning-dim)", attention: "var(--ss-danger-dim)", medic: "rgba(120,160,225,0.32)", leave: "rgba(119,147,60,0.30)" })[c.mark] || "transparent";
   const cellStyle = { padding: "5px 6px", borderTop: "1px solid var(--ss-border)", fontSize: 12, whiteSpace: "pre-line", textAlign: "center", fontVariantNumeric: "tabular-nums" };
   return (
     <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.7)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, padding: 16 }}>
@@ -14807,12 +14880,12 @@ function WeekPreviewModal({ entries, index, onIndex, onClose, onUse, appliedId, 
               <tr key={r.emp.id}>
                 <td style={{ ...cellStyle, textAlign: "left", whiteSpace: "nowrap" }}>{r.emp.name}
                   {noDayOff.has(r.emp.id) && <span style={{ marginLeft: 6, fontSize: 10, fontWeight: 700, color: "var(--ss-danger-readable)" }}>NO DAY OFF</span>}</td>
-                {r.cells.map((c, i) => <td key={i} style={{ ...cellStyle, background: tint(c.fill), color: c.value === "x" ? "var(--ss-text-dim)" : "inherit" }}>{c.value === "x" ? "–" : c.value}</td>)}
+                {r.cells.map((c, i) => <td key={i} style={{ ...cellStyle, background: tint(c), color: c.value === "x" ? "var(--ss-text-dim)" : "inherit" }}>{c.value === "x" ? "–" : c.value}</td>)}
                 <td style={{ ...cellStyle, fontWeight: 700, color: r.workedHours > FT_MIN_HOURS ? "var(--ss-warning-readable)" : "inherit" }}>{r.workedHours}</td>
               </tr>))}
             </tbody>
           </table>}
-          <p style={{ fontSize: 11, color: "var(--ss-text-dim)", margin: "4px 0 12px" }}>1, 2, 3 = first, second, third shift · 12A / 12P = 12-hour day / night · 1- = that shift's Scale · blue = that shift's Medic · amber = overtime · red = needs attention (unusual hours or a conflict).</p>
+          <p style={{ fontSize: 11, color: "var(--ss-text-dim)", margin: "4px 0 12px" }}>1, 2, 3 = first, second, third shift · 12A / 12P = 12-hour day / night · 1- = that shift's Scale · blue = that shift's Medic · amber = hours past {SCHEDULE_EXPORT_YELLOW_AFTER_HOURS} · green = off or class · red = conflict with leave or class.</p>
         </div>
         <div style={{ padding: "12px 20px", borderTop: "1px solid var(--ss-border)", display: "flex", gap: 8, justifyContent: "space-between", flexWrap: "wrap" }}>
           <div style={{ display: "flex", gap: 8 }}>

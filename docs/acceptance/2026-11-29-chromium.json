@@ -9,7 +9,7 @@
   {
    "step": "autofill hands the week to the optimizer",
    "ok": true,
-   "detail": "25s"
+   "detail": "29s"
   },
   {
    "step": "optimizer runs in a background worker",
@@ -34,12 +34,12 @@
   {
    "step": "optimizer finishes and stages overtime for approval",
    "ok": true,
-   "detail": "Finished \u2014 no better week for 1:00 | COVERAGE | Complete | OVERTIME | 48h \u00b7 max 16h | DAYS OFF | everyone has one | LOWEST POSSIBLE | \u2265 48h OT |  | Proven best for supervisor 12-ho"
+   "detail": "Finished \u2014 no better week for 1:00 | COVERAGE | Complete | OVERTIME | 56h \u00b7 max 24h | DAYS OFF | everyone has one | LOWEST POSSIBLE | \u2265 48h OT |  | Complete and valid; the best fou"
   },
   {
    "step": "finished week is complete and valid",
    "ok": true,
-   "detail": "Proven best for supervisor 12-hour days, people with a day off and total overtime: overtime equals the lowest possible for this roster."
+   "detail": "Complete and valid; the best found within the search so far."
   },
   {
    "step": "Weeks found lists comparison columns",
@@ -49,7 +49,7 @@
   {
    "step": "lower-ranked weeks explain why",
    "ok": true,
-   "detail": "Ranks below: total overtime hours 56 vs 48; everything ranked higher is equal."
+   "detail": "Ranks below: overtime concentration 16336 vs 12472; everything ranked higher is equal."
   },
   {
    "step": "denying overtime keeps the schedule unchanged",
@@ -104,7 +104,7 @@
   {
    "step": "Excel export: preview, then download a workbook",
    "ok": true,
-   "detail": "ShiftSchedule_2026-12-06.xls 27994 bytes"
+   "detail": "ShiftSchedule_2026-12-06.xls 36037 bytes"
   },
   {
    "step": "publish dialog lists blocking issues and overtime decisions",
@@ -114,12 +114,12 @@
   {
    "step": "publish a validated week",
    "ok": true,
-   "detail": "Saved publications | 2026-12-06 \u00b7 Acceptance Test \u00b7 2026-11-29T13:38:41.726ZPrint saved publication"
+   "detail": "Saved publications | 2026-12-06 \u00b7 Acceptance Test \u00b7 2026-11-29T14:34:45.537ZPrint saved publication"
   },
   {
    "step": "print layout (saved publication)",
    "ok": true,
-   "detail": "Published weekly schedule \u2014 2026-12-06 |  | Published by Acceptance Test \u00b7 2026-11-29T13:38:41.726Z \u00b7 Record pub-17959595217"
+   "detail": "Published weekly schedule \u2014 2026-12-06 |  | Published by Acceptance Test \u00b7 2026-11-29T14:34:45.537Z \u00b7 Record pub-17959628855"
   },
   {
    "step": "Optimize runs",
@@ -158,7 +158,5 @@
   }
  ],
  "page_errors": [],
- "console_errors": [],
- "commit": "working tree with the Medic/Scale marks (committed with this file)",
- "browser": "Google Chrome for Testing 153.0.8010.12 (headless), page served from a local web server, 1500x2600 viewport"
+ "console_errors": []
 }

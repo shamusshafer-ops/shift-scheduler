@@ -199,9 +199,34 @@ pick is the same every time for that week, so a re-export does not change.
 When one dual-qualified person is the only holder of both roles, that cell is
 blue and carries the "-". When a role is covered in two halves by 4-hour
 extensions, both halves are marked; a role nobody covers shows no mark. Blue
-takes precedence over the off-shift, unusual-hours and overtime colors; a
-conflict with leave or training stays red. The name column stays blue for
+takes precedence over yellow; a conflict with leave or training needs
+attention (salmon). The name column stays blue for
 everyone Medical-qualified, as before.
+
+### Export laid out like the paper schedule (added 2026-11-29)
+
+Management sent a photo of the posted Nov 29–Dec 5 schedule and asked for the
+export to look as much like it as possible (handwriting ignored). The Excel
+workbook and its preview now follow it: green header with `Nov 29th-Dec 5th`
+(superscript ordinals) and `Sunday / 29` day headers; Calibri 16; rows banded
+white and grey, the blank rows included; name left and hours right with no line
+between them, both blue (#B8CCE4) for Medical-qualified people; the shift's
+Medic a lighter blue (#DCE6F1); `Off` (every leave type, no more `Vac`) and
+`Class` (training, replacing `TRN`) in dark green; times with hyphens
+(`10A-10P-`); one blank row after the first-shift group; a blank row, then
+`OT:52` (italic) and the date in yellow; the notice "Any changes to this
+schedule must be approved by a Supervisor in advance*" on a yellow band; and the
+legend under the table. The code key and explanation rows were dropped (the
+paper has none); the DRAFT marker stays, small, beside the legend.
+
+Two conventions were read from the photo rather than stated, and are easy to
+change: yellow now marks the duty that takes someone past **48** worked hours
+(five people at 48 h on the paper have no yellow; the 52-hour person's extra
+12-hour day is yellow), where it used to be 40; and below 40 worked hours the
+hours cell says what makes up the rest (`36+PTO`, `32+Class`; the 48-hour
+person with a class shows just `48`). Off-shift and unusual-hours duties are no
+longer salmon; Attention is kept for conflicts with leave or a class. A person
+with no work, leave or class that week gets a blank row, as on the paper.
 
 ### Shift overlapping a carried-over shift (Settings, added 2026-11-29)
 
@@ -490,7 +515,7 @@ It writes `report.json` and screenshots.
 ## 8. Tests
 
 Full suite on the final code after the 2026-11-29 decisions (Node 22):
-**415 tests, 415 passed, 0 failed** (including the golden snapshot: 31/31
+**419 tests, 419 passed, 0 failed** (including the golden snapshot: 31/31
 schedules identical; its stored quality values were re-recorded for the new
 overtime-distribution default). New tests
 (`test-phase2-optimization.js`, run in CI) cover every defect in §2: carry-in
@@ -498,7 +523,7 @@ kept fixed, floor with carry-in, locks and exclusions, neutral preference
 inheriting the default, `offerBound`, pool ordering independence and
 validation ranking, reproducibility, never worse than autofill, explanations
 and proof scope, locks and exclusions preserved through rebuilds, the
-shortfall rebuild, the proof at the overtime floor (current roster, exact 48-hour week), the overtime cap (rule, waiver, ceilings, search) and both carried-over overlap settings, and `explainRanking`; `test-excel-export.js` and `test-publication.js` cover the Medic and Scale marks (one per shift, assigned positions first, distinct people, split coverage, supervisor post and trainees excluded, stable picks, the current roster's exact week, the printed publication). The calendar-pattern test was
+shortfall rebuild, the proof at the overtime floor (current roster, exact 48-hour week), the overtime cap (rule, waiver, ceilings, search) and both carried-over overlap settings, and `explainRanking`; `test-excel-export.js` and `test-publication.js` cover the Medic and Scale marks (one per shift, assigned positions first, distinct people, split coverage, supervisor post and trainees excluded, stable picks, the current roster's exact week, the printed publication) and the paper-schedule layout (title and ordinals, banding, group separator, footer, legend, blank rows, `+PTO` / `+Class`, yellow past 48 h). The calendar-pattern test was
 rewritten for calendar semantics; the optimizer UI tests (pause, resume,
 cancel, stale and replaced runs, commit and overtime staging, validator
 rejection, Use best now, idle finish, canonical best, choosing a listed week)
