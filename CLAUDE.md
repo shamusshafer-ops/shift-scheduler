@@ -59,6 +59,8 @@ Employee objects include: qualifications, employmentType, unavailableDays, block
 
 ### Management settings (soft rules)
 - Overtime distribution default: **Volunteers first** (`DEFAULT_OVERTIME_DISTRIBUTION`); Balanced and Even remain selectable in Settings. Ranks below total overtime, so it never adds overtime.
+- **Most overtime per person** (`cfg.maxOvertimeHours`, `weeklyHourCeiling`): no cap by default, or 4–24 h. When set it is a hard rule (`overtime_cap`) for everyone; only a manager-agreed waiver on a duty bends it.
+- **Shift overlapping a carried-over shift** (`cfg.carryInOverlap`): `error` (default; rule `carry_in_overlap`) or `allow` (both kept; coverage counts the person once per hour).
 
 ### Key UI Components
 - `ScheduleGrid` — main weekly grid with slot assignment

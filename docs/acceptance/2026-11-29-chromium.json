@@ -9,7 +9,7 @@
   {
    "step": "autofill hands the week to the optimizer",
    "ok": true,
-   "detail": "19s"
+   "detail": "27s"
   },
   {
    "step": "optimizer runs in a background worker",
@@ -34,12 +34,12 @@
   {
    "step": "optimizer finishes and stages overtime for approval",
    "ok": true,
-   "detail": "Finished \u2014 no better week for 1:00 | COVERAGE | Complete | OVERTIME | 48h \u00b7 max 20h | DAYS OFF | everyone has one | LOWEST POSSIBLE | \u2265 48h OT |  | Proven best for supervisor 12-ho"
+   "detail": "Finished \u2014 no better week for 1:00 | COVERAGE | Complete | OVERTIME | 56h \u00b7 max 24h | DAYS OFF | everyone has one | LOWEST POSSIBLE | \u2265 48h OT |  | Complete and valid; the best fou"
   },
   {
    "step": "finished week is complete and valid",
    "ok": true,
-   "detail": "Proven best for supervisor 12-hour days, people with a day off and total overtime: overtime equals the lowest possible for this roster."
+   "detail": "Complete and valid; the best found within the search so far."
   },
   {
    "step": "Weeks found lists comparison columns",
@@ -49,7 +49,7 @@
   {
    "step": "lower-ranked weeks explain why",
    "ok": true,
-   "detail": "Ranks below: changes from the current draft 59 vs 57; everything ranked higher is equal."
+   "detail": "Ranks below: overtime concentration 4552 vs 4472; everything ranked higher is equal."
   },
   {
    "step": "denying overtime keeps the schedule unchanged",
@@ -84,7 +84,7 @@
   {
    "step": "drag and drop from the roster onto the grid",
    "ok": true,
-   "detail": "removed T. Saunders: 67/68; dragged back into the open slot: 68/68"
+   "detail": "removed J. Parks: 67/68; dragged back into the open slot: 68/68"
   },
   {
    "step": "previous week and back (the live week is kept)",
@@ -104,7 +104,7 @@
   {
    "step": "Excel export: preview, then download a workbook",
    "ok": true,
-   "detail": "ShiftSchedule_2026-12-06.xls 27884 bytes"
+   "detail": "ShiftSchedule_2026-12-06.xls 27910 bytes"
   },
   {
    "step": "publish dialog lists blocking issues and overtime decisions",
@@ -114,12 +114,12 @@
   {
    "step": "publish a validated week",
    "ok": true,
-   "detail": "Saved publications | 2026-12-06 \u00b7 Acceptance Test \u00b7 2026-11-29T11:47:04.228ZPrint saved publication"
+   "detail": "Saved publications | 2026-12-06 \u00b7 Acceptance Test \u00b7 2026-11-29T12:45:02.176ZPrint saved publication"
   },
   {
    "step": "print layout (saved publication)",
    "ok": true,
-   "detail": "Published weekly schedule \u2014 2026-12-06 |  | Published by Acceptance Test \u00b7 2026-11-29T11:47:04.228Z \u00b7 Record pub-17959528242"
+   "detail": "Published weekly schedule \u2014 2026-12-06 |  | Published by Acceptance Test \u00b7 2026-11-29T12:45:02.176Z \u00b7 Record pub-17959563021"
   },
   {
    "step": "Optimize runs",
@@ -137,6 +137,21 @@
    "detail": "OVERTIME APPROVAL REQUIRED"
   },
   {
+   "step": "Settings: overtime cap selectable and saved",
+   "ok": true,
+   "detail": "maxOvertimeHours=8"
+  },
+  {
+   "step": "Settings: carried-over overlap selectable and saved",
+   "ok": true,
+   "detail": "carryInOverlap=allow"
+  },
+  {
+   "step": "Settings: defaults restored",
+   "ok": true,
+   "detail": "{'maxOvertimeHours': None, 'carryInOverlap': 'error'}"
+  },
+  {
    "step": "no uncaught page errors",
    "ok": true,
    "detail": ""
@@ -144,6 +159,6 @@
  ],
  "page_errors": [],
  "console_errors": [],
- "commit": "working tree after the 2026-11-29 decisions (committed with this file)",
+ "commit": "working tree with the overtime cap and carried-over overlap settings (committed with this file)",
  "browser": "Google Chrome for Testing 153.0.8010.12 (headless), page served from a local web server, 1500x2600 viewport"
 }

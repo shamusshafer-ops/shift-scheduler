@@ -89,10 +89,11 @@ in reproducible runs (it now gets a fixed node share).
   Scale there (§5). Management: the site has only one Supervisor-qualified
   person, so the rule stays as is and the "second supervisor" option is not
   pursued.
-- **Carry-in rows (open).** If a week's own schedule holds a row overlapping that
-  employee's carried-in duty, coverage counts both while saving strips the
-  carry-in. The optimizer never creates such rows; a manager-edited week could.
-  Proposed: treat such a row as a rule error (needs sign-off before changing).
+- **Carry-in rows — decided 2026-11-29: a setting** (§3, *Shift overlapping a
+  carried-over shift*). Before: if a week's own schedule held a row overlapping
+  that employee's carried-in duty, the search counted the row while saving
+  dropped it. Now it is either a rule error (default) or allowed with both kept
+  and counted consistently.
 
 ## 3. Optimizer
 
@@ -169,6 +170,37 @@ Balanced), **Balanced** (squared overtime, volunteers at half weight),
 this entry, so no setting ever adds overtime. Neutral
 employees inherit the site default. Recent published weeks raise the weight of
 people who carried overtime lately. None of these overrides No OT or approval.
+
+### Overtime cap (Settings, added 2026-11-29)
+
+Settings → *Overtime distribution* → **Most overtime per person**: No cap
+(default), 4, 8, 12, 16, 20 or 24 hours a week (`cfg.maxOvertimeHours`). It is a
+hard rule for everyone, volunteers included (No OT employees stay at 40 h):
+the rule check reports `overtime_cap`, autofill does not pick past it, the
+search bounds each person's hours by it, overtime approval cannot approve past
+it, and a manual change that would pass it is refused. Like No OT, only a
+one-time ask the manager agrees with the employee (a waiver on that duty) can
+go past it; nothing is waived automatically. A cap below 8 h forces overtime
+into 4-hour extensions, which is much harder to schedule: if no complete week
+is found the status says so, and the gaps are listed. The exact model
+(`tools/feasibility_cpsat.py`) honors the cap too.
+
+### Shift overlapping a carried-over shift (Settings, added 2026-11-29)
+
+Work from last week can run into this week (for example Saturday's night shift
+with a late stay into Sunday morning). Settings → *Carried-over shifts* decides
+what happens when this week's schedule also has that person working during
+those hours (`cfg.carryInOverlap`):
+
+- **Rule error** (default): the check reports `carry_in_overlap`; generated
+  weeks never contain it; a new manual row there is refused, and a proposal's
+  unlocked copy of it is dropped on saving.
+- **Allow both**: both duties are kept and saved. Coverage still counts the
+  person once per hour, this week's hours count only this week's duty, and the
+  rest and continuous-hour rules still apply to the combined stretch.
+
+This replaces the inconsistency noted in §2 (the search counted such a row,
+saving dropped it).
 
 ### Not done (documented)
 
@@ -341,6 +373,19 @@ weeks that load the volunteers rarely find the different structure of the
 (max 20 h). No rule limits a volunteer's weekly hours beyond rest and
 consecutive-day rules; the manager sees every person's hours at approval.
 
+### Overtime cap on the current roster (Volunteers first, 120 s, 3 seeds)
+
+| Most overtime per person | Total OT | Most on one person | OT of people who did not ask | Reached 48 h (proven in the app) |
+|---|---|---|---|---|
+| No cap | 48 / 56 / 56 | 16–20 | 12 / 12 / 8 | 1/3 (1) |
+| 12 h | 48 / 48 / 56 | 12 | 16 / 16 / 20 | 2/3 (2) |
+| 8 h | 48 / 48 / 56 | 8 | 20 / 28 / 24 | 2/3 (2) |
+
+Every week was complete and valid, and no one passed the cap. A cap trades
+volunteers' load for overtime on people who did not ask; on this roster it
+also helped the search reach the 48-hour minimum (the exact 48-hour week has
+at most 8 h per person, so an 8 h cap costs no total overtime).
+
 ### Trade-offs and regressions, stated plainly
 
 - **Lower measures.** Phase II ranks calendar rest (48-hour breaks, isolated
@@ -375,14 +420,15 @@ consecutive-day rules; the manager sees every person's hours at approval.
 `tools/browser-acceptance.py` drives the page in a real browser (Playwright),
 seeded with the current roster in a fresh profile, page served from a local web
 server. Chromium (Google Chrome for Testing 153, headless), final code after the
-2026-11-29 decisions: **28 of 28 checks passed**, no page errors:
+2026-11-29 decisions: **31 of 31 checks passed**, no page errors:
 
 - Page loads with one Optimize button and no mode picker. AUTOFILL hands the
   week to the optimizer, which runs in a Web Worker. Pause stops progress
   (counters frozen), Resume continues.
 - The finished week is complete and valid and is staged for overtime approval;
-  on the current roster it was **48 h of overtime and proven best** ("overtime
-  equals the lowest possible for this roster"). Weeks found shows the
+  on the current roster one run reached **48 h of overtime, proven best**
+  ("overtime equals the lowest possible for this roster"), another 56 h (no
+  cap; up to 24 h on one volunteer). Weeks found shows the
   comparison columns and why lower weeks rank below.
 - Denying overtime leaves the schedule unchanged; choosing a listed week and
   approving overtime applies it (68/68 positions).
@@ -397,6 +443,8 @@ server. Chromium (Google Chrome for Testing 153, headless), final code after the
   publication prints (opened in its print window).
 - Optimize runs and Cancel stops it without changing the schedule. Use best
   now stops a run and stages the best week for approval.
+- Settings → Rules: the overtime cap (8 h selected) and *Allow both* for
+  carried-over overlaps are selectable and saved; defaults restored.
 
 The step-by-step report is in
 [acceptance/2026-11-29-chromium.json](acceptance/2026-11-29-chromium.json).
@@ -422,7 +470,7 @@ It writes `report.json` and screenshots.
 ## 8. Tests
 
 Full suite on the final code after the 2026-11-29 decisions (Node 22):
-**408 tests, 408 passed, 0 failed** (including the golden snapshot: 31/31
+**410 tests, 410 passed, 0 failed** (including the golden snapshot: 31/31
 schedules identical; its stored quality values were re-recorded for the new
 overtime-distribution default). New tests
 (`test-phase2-optimization.js`, run in CI) cover every defect in §2: carry-in
@@ -430,7 +478,7 @@ kept fixed, floor with carry-in, locks and exclusions, neutral preference
 inheriting the default, `offerBound`, pool ordering independence and
 validation ranking, reproducibility, never worse than autofill, explanations
 and proof scope, locks and exclusions preserved through rebuilds, the
-shortfall rebuild, the proof at the overtime floor (current roster, exact 48-hour week), and `explainRanking`. The calendar-pattern test was
+shortfall rebuild, the proof at the overtime floor (current roster, exact 48-hour week), the overtime cap (rule, waiver, ceilings, search) and both carried-over overlap settings, and `explainRanking`. The calendar-pattern test was
 rewritten for calendar semantics; the optimizer UI tests (pause, resume,
 cancel, stale and replaced runs, commit and overtime staging, validator
 rejection, Use best now, idle finish, canonical best, choosing a listed week)
@@ -451,11 +499,13 @@ Decided 2026-11-29 and applied on this branch:
 4. **Old React component archived** as `archive/ShiftScheduler_1_.jsx`,
    unchanged, with `archive/README.md` (§10).
 
+5. **Overtime cap: a setting** (Most overtime per person; default no cap).
+6. **Carried-over overlap: a setting** (Rule error by default, or Allow both,
+   because sometimes both duties are needed).
+
 Still open:
 
-5. **Carry-in rows** — make a schedule row overlapping the same person's
-   carried-in duty a rule error (§2).
-6. **September roster** — if it is still relevant: cross-train one Scale (or
+7. **September roster** — if it is still relevant: cross-train one Scale (or
    allow first shift for L. Hillenburg / D. Pete), and consider a hire to cut
    the 88 h overtime floor to 48 h.
 
