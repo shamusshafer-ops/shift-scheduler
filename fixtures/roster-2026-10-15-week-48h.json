@@ -1,0 +1,336 @@
+{
+ "source": "Exact minimum-overtime week for fixtures/roster-2026-10-15.json, week of 2026-10-11, found by tools/feasibility_cpsat.py and checked with the app's validator (48 h overtime, no gaps, no seven-day weeks, no supervisor 12-hour days).",
+ "weekStart": "2026-10-11",
+ "ns": {
+  "Monday__first": [
+   {
+    "employeeId": "1781196286119",
+    "position": "Supervisor"
+   },
+   {
+    "employeeId": "1781196380888",
+    "position": "Guard"
+   },
+   {
+    "employeeId": "1781196448144",
+    "position": "Guard"
+   },
+   {
+    "employeeId": "1789471995349",
+    "position": "Guard"
+   }
+  ],
+  "Tuesday__first": [
+   {
+    "employeeId": "1781196286119",
+    "position": "Supervisor"
+   },
+   {
+    "employeeId": "1781196448144",
+    "position": "Guard"
+   },
+   {
+    "employeeId": "1789471995349",
+    "position": "Guard"
+   }
+  ],
+  "Wednesday__first": [
+   {
+    "employeeId": "1781196286119",
+    "position": "Supervisor"
+   },
+   {
+    "employeeId": "1781196448144",
+    "position": "Guard"
+   },
+   {
+    "employeeId": "1789472175700",
+    "position": "Guard"
+   },
+   {
+    "employeeId": "1792064787143",
+    "position": "Guard"
+   }
+  ],
+  "Thursday__first": [
+   {
+    "employeeId": "1781196286119",
+    "position": "Supervisor"
+   },
+   {
+    "employeeId": "1781196380888",
+    "position": "Guard"
+   },
+   {
+    "employeeId": "1789471995349",
+    "position": "Guard"
+   },
+   {
+    "employeeId": "1792064787143",
+    "position": "Guard"
+   }
+  ],
+  "Friday__first": [
+   {
+    "employeeId": "1781196286119",
+    "position": "Supervisor"
+   },
+   {
+    "employeeId": "1781196380888",
+    "position": "Guard"
+   },
+   {
+    "employeeId": "1789471995349",
+    "position": "Guard"
+   },
+   {
+    "employeeId": "1792064787143",
+    "position": "Guard"
+   }
+  ],
+  "Saturday__second": [
+   {
+    "employeeId": "1781196286119",
+    "position": "Guard"
+   },
+   {
+    "employeeId": "1781196549856",
+    "position": "Guard"
+   }
+  ],
+  "Sunday__first": [
+   {
+    "employeeId": "1781196380888",
+    "position": "Guard"
+   },
+   {
+    "employeeId": "1781196448144",
+    "position": "Guard"
+   }
+  ],
+  "Thursday__second": [
+   {
+    "employeeId": "1781196448144",
+    "position": "Guard"
+   },
+   {
+    "employeeId": "1781196549856",
+    "position": "Guard"
+   },
+   {
+    "employeeId": "1789472175700",
+    "position": "Guard"
+   }
+  ],
+  "Saturday__first": [
+   {
+    "employeeId": "1781196448144",
+    "position": "Guard"
+   },
+   {
+    "employeeId": "1792064787143",
+    "position": "Guard"
+   }
+  ],
+  "Sunday__third": [
+   {
+    "employeeId": "1781196469463",
+    "position": "Guard"
+   },
+   {
+    "employeeId": "1781196694632",
+    "position": "Guard"
+   }
+  ],
+  "Monday__third": [
+   {
+    "employeeId": "1781196469463",
+    "position": "Guard"
+   },
+   {
+    "employeeId": "1781196594736",
+    "position": "Guard"
+   },
+   {
+    "employeeId": "1789472175700",
+    "position": "Guard"
+   }
+  ],
+  "Wednesday__third": [
+   {
+    "employeeId": "1781196469463",
+    "position": "Guard"
+   },
+   {
+    "employeeId": "1781196594736",
+    "position": "Guard"
+   },
+   {
+    "employeeId": "1781196694632",
+    "position": "Guard"
+   }
+  ],
+  "Thursday__third": [
+   {
+    "employeeId": "1781196469463",
+    "position": "Guard"
+   },
+   {
+    "employeeId": "1781196594736",
+    "position": "Guard"
+   },
+   {
+    "employeeId": "1781196694632",
+    "position": "Guard"
+   }
+  ],
+  "Friday__third": [
+   {
+    "employeeId": "1781196469463",
+    "position": "Guard"
+   },
+   {
+    "employeeId": "1781196594736",
+    "position": "Guard"
+   },
+   {
+    "employeeId": "1781196694632",
+    "position": "Guard"
+   }
+  ],
+  "Saturday__third": [
+   {
+    "employeeId": "1781196469463",
+    "position": "Guard"
+   },
+   {
+    "employeeId": "1781196694632",
+    "position": "Guard"
+   }
+  ],
+  "Monday__second": [
+   {
+    "employeeId": "1781196528287",
+    "position": "Guard"
+   },
+   {
+    "employeeId": "1781196632896",
+    "position": "Guard"
+   },
+   {
+    "employeeId": "1781196669823",
+    "position": "Guard"
+   }
+  ],
+  "Wednesday__second": [
+   {
+    "employeeId": "1781196528287",
+    "position": "Guard"
+   },
+   {
+    "employeeId": "1781196549856",
+    "position": "Guard"
+   },
+   {
+    "employeeId": "1781196669823",
+    "position": "Guard"
+   }
+  ],
+  "Tuesday__second": [
+   {
+    "employeeId": "1781196549856",
+    "position": "Guard"
+   },
+   {
+    "employeeId": "1792064787143",
+    "position": "Guard"
+   }
+  ],
+  "Friday__second": [
+   {
+    "employeeId": "1781196549856",
+    "position": "Guard"
+   },
+   {
+    "employeeId": "1781196632896",
+    "position": "Guard"
+   },
+   {
+    "employeeId": "1781196669823",
+    "position": "Guard"
+   }
+  ],
+  "Tuesday__third": [
+   {
+    "employeeId": "1781196594736",
+    "position": "Guard"
+   },
+   {
+    "employeeId": "1781196632896",
+    "position": "Guard"
+   }
+  ],
+  "Sunday__second": [
+   {
+    "employeeId": "1781196669823",
+    "position": "Guard"
+   },
+   {
+    "employeeId": "1789472175700",
+    "position": "Guard"
+   }
+  ]
+ },
+ "autoExtShifts": [
+  {
+   "day": "Tuesday",
+   "pairId": "day",
+   "empAId": "1781196380888",
+   "empBId": null,
+   "roles": [
+    "Medical"
+   ]
+  },
+  {
+   "day": "Sunday",
+   "pairId": "day",
+   "empAId": null,
+   "empBId": "1781196632896",
+   "roles": []
+  },
+  {
+   "day": "Saturday",
+   "pairId": "day",
+   "empAId": null,
+   "empBId": "1781196632896",
+   "roles": []
+  },
+  {
+   "day": "Tuesday",
+   "pairId": "day",
+   "empAId": null,
+   "empBId": "1781196669823",
+   "roles": [
+    "Scale",
+    "Medical"
+   ]
+  },
+  {
+   "day": "Sunday",
+   "pairId": "day",
+   "empAId": "1789471995349",
+   "empBId": null,
+   "roles": []
+  },
+  {
+   "day": "Saturday",
+   "pairId": "day",
+   "empAId": "1789472175700",
+   "empBId": null,
+   "roles": [
+    "Medical"
+   ]
+  }
+ ],
+ "handoffs": []
+}

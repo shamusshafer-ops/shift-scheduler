@@ -3,6 +3,7 @@
 // effective overtime preference, the optimizer (candidate pool, bound sharing,
 // neighborhood rebuilds) and its reporting. See docs/phase-2-optimization.md.
 const test = require('node:test'), assert = require('node:assert/strict'), c = require('./load-core');
+const fs = require('fs'), path = require('path');
 const e = (id, extra = {}) => ({ id, name: id, employmentType: 'full-time', qualifications: ['Guard', 'Scale', 'Medical'], overtimePref: 'neutral', ...extra });
 const a = (id, position = 'Guard', locked = false) => ({ employeeId: id, position, ...(locked ? { locked: true } : {}) });
 const finish = (search, maxMs = 120000) => { const t = Date.now(); let r; do { r = search.advance({ maxSteps: 5000, timeSliceMs: 100 }); if (Date.now() - t > maxMs) assert.fail('fixture exceeded its budget'); } while (r.status === 'searching'); return r; };
@@ -50,8 +51,13 @@ test('a neutral employee inherits the site\'s default overtime preference everyw
   // Quality halves the spread weight for people who (effectively) want overtime.
   const ns = Object.fromEntries(c.DAYS.slice(0, 6).map(d => [d + '__first', [a('x')]]));
   const spread = cfgArg => c.employeeQuality(emp, ns, [], [], c.collectCoverageIntervals(ns, [], []), cfgArg, {})[c.QUALITY.spread];
-  assert.equal(spread({ defaultOvertimePref: 'neutral' }), 64);
+  // Default distribution (management decision 2026-11-29): volunteers first, so a
+  // non-volunteer's 8h weighs 1000 per hour on top of the balanced 8² = 64.
+  assert.equal(c.DEFAULT_OVERTIME_DISTRIBUTION, 'volunteers-first');
+  assert.equal(spread({ defaultOvertimePref: 'neutral' }), 8064);
+  assert.equal(spread({ defaultOvertimePref: 'neutral', overtimeDistribution: 'unknown' }), 8064, 'an unknown setting falls back to the default');
   assert.equal(spread({ defaultOvertimePref: 'preferred' }), 32, 'before the fix the neutral employee kept full weight');
+  assert.equal(spread({ defaultOvertimePref: 'neutral', overtimeDistribution: 'balanced' }), 64);
 });
 
 test('search bound sharing: an offered week tightens the bound and an exhausted search proves it best', () => {
@@ -161,4 +167,20 @@ test('optimizer: a full-timer left short of 40 hours is completed by the shortfa
   assert.equal(s.best.quality[Q.shortfall], 0, 'the short full-timer gets their 40 hours');
   assert(s.best.complete && s.best.errors === 0);
   assert(s.operators.shortfall.newBest >= 1);
+});
+
+test('optimizer: a week whose overtime equals the floor is proven best without exhausting the search', () => {
+  const roster = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'roster-2026-10-15.json'), 'utf8'));
+  const week = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'roster-2026-10-15-week-48h.json'), 'utf8'));
+  const cfg = { maxConsecutiveShifts: 6, maxConsecutiveNights: 6, minRestHours: 8, ...(roster.settings || {}) };
+  const Q = c.QUALITY, initial = { ns: week.ns, autoExtShifts: week.autoExtShifts, handoffs: week.handoffs };
+  assert.equal(c.scheduleQuality(initial, roster.employees, cfg, {})[Q.overtime], 48);
+  const opt = c.createScheduleOptimizer(c.hydrateOptimizerConfig({ mode: 'balanced', seed: 3, deterministic: true, idleIterations: 1e9, maxIterations: 1, initial, initialLabel: 'Exact week', previousWeekKnown: false,
+    searchInput: { weekStart: week.weekStart, employees: roster.employees, cfg, schedule: {}, extShifts: [], handoffs: [], trainingBlocks: [], timeOffReqs: [],
+      weekAvailability: null, history: [], empPatterns: {}, excludedIds: [], fairnessHistory: {} } }));
+  const s = run(opt);
+  assert.equal(s.search.optimization.floorDetails.floor, 48, 'the current roster needs at least 48 h of overtime');
+  assert.equal(s.proof.kind, 'proven-selected');
+  assert(s.proof.byFloor && /lowest possible/.test(s.proof.text));
+  assert.equal(s.best.quality[Q.overtime], 48);
 });

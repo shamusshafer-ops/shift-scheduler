@@ -2586,18 +2586,21 @@ function historicalOvertimeWeight(empId, fairnessHistory = {}) {
 // The overtime-spread entry for one person, under the site's distribution
 // policy (cfg.overtimeDistribution). Total overtime ranks above it, so no
 // policy adds overtime; it only decides who carries it.
-//   balanced (default)  Σ overtime², half weight for people who want overtime
-//   volunteers-first    overtime of people who did not ask for it first, then as balanced
+//   volunteers-first (default; management decision 2026-11-29)
+//                       overtime of people who did not ask for it weighs far
+//                       more, then as balanced
+//   balanced            Σ overtime², half weight for people who want overtime
 //   even                Σ overtime² for everyone alike (smallest individual load)
 // Each is scaled by the person's recent overtime (historicalOvertimeWeight).
+const DEFAULT_OVERTIME_DISTRIBUTION = "volunteers-first";
 const OVERTIME_DISTRIBUTIONS = {
-  balanced: { label: "Balanced", desc: "Spread overtime evenly; people who asked for overtime take more of it." },
   "volunteers-first": { label: "Volunteers first", desc: "Give overtime to people who asked for it before anyone else, then spread it." },
+  balanced: { label: "Balanced", desc: "Spread overtime evenly; people who asked for overtime take more of it." },
   even: { label: "Even", desc: "Spread overtime as evenly as possible, whatever people's preference." },
 };
 function overtimeSpreadCost(emp, over, cfg = {}, fairnessHistory) {
   if (!(over > 0)) return 0;
-  const policy = OVERTIME_DISTRIBUTIONS[cfg.overtimeDistribution] ? cfg.overtimeDistribution : "balanced";
+  const policy = OVERTIME_DISTRIBUTIONS[cfg.overtimeDistribution] ? cfg.overtimeDistribution : DEFAULT_OVERTIME_DISTRIBUTION;
   const wants = effectiveOvertimePref(emp, cfg) === "preferred", history = historicalOvertimeWeight(emp.id, fairnessHistory);
   if (policy === "even") return over * over * history;
   const squares = over * over * (wants ? 0.5 : 1) * history;
@@ -2823,10 +2826,10 @@ function polishSearchWeek(week, context) {
 // every stallStep iterations without a new best week raise all operators one
 // level, so long stalls get the large multi-day rebuilds that move work
 // between several people at once.
+// One mode (management decision 2026-11-29: every run is Balanced): stop 60 s
+// after the last better week, at 4 minutes at most.
 const OPTIMIZER_MODES = {
-  fast:     { label: "Fast draft",   globalSearch: false, idleMs: 4000,  maxMs: 15000,   incompleteMaxMs: 90000, regionNodes: [120, 240, 400, 800], stallStep: 3, polishMs: 80 },
-  balanced: { label: "Balanced",     globalSearch: true,  idleMs: 60000, maxMs: 240000,  regionNodes: [200, 400, 800, 1600, 3200, 6400],        stallStep: 3, polishMs: 150 },
-  deep:     { label: "Deep",         globalSearch: true,  idleMs: 300000, maxMs: 1800000, regionNodes: [300, 600, 1200, 2400, 4800, 9600, 19200], stallStep: 4, polishMs: 250 },
+  balanced: { label: "Balanced", globalSearch: true, idleMs: 60000, maxMs: 240000, regionNodes: [200, 400, 800, 1600, 3200, 6400], stallStep: 3, polishMs: 150 },
 };
 const OPTIMIZER_OPERATORS = ["day", "days", "weekend", "shift", "employee", "pattern", "peers", "gap", "shortfall", "pto", "extended", "random"];
 function scheduleKeySet(week) {
@@ -3101,7 +3104,7 @@ function createScheduleOptimizer(config, runtime = {}) {
     const base = baseEntry.week;
     let op, keys, key, level = 0;
     // An incomplete best week gets larger rebuilds at once: completing it comes
-    // first (the largest when there is no whole-week search, as in Fast mode).
+    // first (the largest when the whole-week search is off, as in some tests).
     const stallSteps = Math.floor((iterations - lastBestIteration) / (M.stallStep || 6));
     const stallLevel = best && !best.complete ? Math.max(stallSteps, solver ? Math.floor((M.regionNodes.length - 1) / 2) : M.regionNodes.length - 1) : stallSteps;
     for (let tries = 0; tries < 6; tries++) {
@@ -3151,11 +3154,18 @@ function createScheduleOptimizer(config, runtime = {}) {
     const gapNote = structuralHours ? ` It leaves uncovered only the ${structuralHours} role hours proven impossible to cover (see the shortage explanation).` : "";
     const proof = (() => {
       if (ss && ss.status === "infeasible" && !best?.complete) return { kind: "infeasible", text: "Proven infeasible: no complete week exists in the search's duty menu with the current rules, locks and exclusions." };
-      if (best?.complete && ss && (ss.status === "no-better" || (ss.status === "feasible" && ss.optimization?.proven)))
-        return { kind: "proven-selected", objectives: ["supervisorExtensions", "noDayOff", "overtime"],
-          text: "Proven best for supervisor 12-hour days, people with a day off and total overtime (within the search's duty menu)." + gapNote + " Lower measures were improved by local search, not proven." };
+      // A week with no supervisor 12-hour days, everyone with a day off and total
+      // overtime equal to the overtime floor (a lower bound for every week with
+      // these rules, locks and exclusions) cannot be beaten on those three either.
+      const fd = ss?.optimization?.floorDetails, q = best?.quality;
+      const atFloor = !!(best?.complete && fd && !structuralHours && !(fd.uncoverable || []).length &&
+        q[QUALITY.supervisorExtensions] === 0 && q[QUALITY.noDayOff] === 0 && q[QUALITY.overtime] <= fd.floor);
+      if (best?.complete && (atFloor || ss && (ss.status === "no-better" || (ss.status === "feasible" && ss.optimization?.proven))))
+        return { kind: "proven-selected", objectives: ["supervisorExtensions", "noDayOff", "overtime"], byFloor: atFloor,
+          text: (atFloor ? "Proven best for supervisor 12-hour days, people with a day off and total overtime: overtime equals the lowest possible for this roster."
+            : "Proven best for supervisor 12-hour days, people with a day off and total overtime (within the search's duty menu).") + gapNote + " Lower measures were improved by local search, not proven." };
       if (best?.complete) return { kind: solver ? "best-found" : "locally-improved",
-        text: (solver ? "Complete and valid; the best found within the search so far. Not proven optimal." : "Complete and valid; improved by local search (fast mode). Not proven optimal.") + gapNote };
+        text: (solver ? "Complete and valid; the best found within the search so far. Not proven optimal." : "Complete and valid; improved by local search only. Not proven optimal.") + gapNote };
       if (ss?.status === "invalid") return { kind: "unknown", text: "Search inputs need correction: " + (ss.reasons || []).join(" ") };
       return { kind: "unknown", text: "No complete week found yet; whether one exists is not known." };
     })();
@@ -3204,10 +3214,9 @@ function createScheduleOptimizer(config, runtime = {}) {
         // Stop rules: idle (no better week for a while, once a complete week is
         // found; an incomplete best keeps searching), or the mode's cap.
         const idleFor = deterministic ? iterations - lastBestIteration : elapsed() - lastBestAt;
-        const idle = idleFor >= (deterministic ? (config.idleIterations || 40) * (best?.complete ? 1 : 4) : best?.complete ? M.idleMs : Math.max(M.maxMs, M.incompleteMaxMs || 0));
+        const idle = idleFor >= (deterministic ? (config.idleIterations || 40) * (best?.complete ? 1 : 4) : best?.complete ? M.idleMs : M.maxMs);
         if (idle) { status = "done"; stopReason = "idle"; }
-        // A mode's time cap is for improving a complete week; an incomplete one may run to incompleteMaxMs.
-        else if (!deterministic && elapsed() >= (best?.complete ? M.maxMs : Math.max(M.maxMs, M.incompleteMaxMs || 0))) { status = "done"; stopReason = "time-limit"; }
+        else if (!deterministic && elapsed() >= M.maxMs) { status = "done"; stopReason = "time-limit"; }
         else if (deterministic && config.maxIterations && iterations >= config.maxIterations) { status = "done"; stopReason = "iteration-limit"; }
       }
       if (status === "done" && solver && solverSnapshot.status === "searching") solverSnapshot = solver.cancel();
@@ -14548,7 +14557,7 @@ function OptimizerPanel({ progress: p, onPause, onResume, onUseBest, onCancel, w
   const o = p.search?.optimization || {}, floorDetails = o.floorDetails;
   const bestEntry = weeks?.find(w => w.id === (weeks.reduce((b, w) => !b || compareScheduleQuality(w.summary.quality, b.summary.quality) < 0 ? w : b, null) || {}).id);
   const title = p.status === "paused" ? "Optimization paused"
-    : p.status === "searching" ? `Optimizing (${p.modeLabel || OPTIMIZER_MODES[p.mode]?.label || ""}): ${OPTIMIZER_MODES[p.mode]?.globalSearch === false ? "neighborhood rebuilds" : "complete search and neighborhood rebuilds"}`
+    : p.status === "searching" ? "Optimizing: complete search and neighborhood rebuilds"
     : p.status === "stale" ? "Inputs changed — start a new optimization"
     : p.status === "cancelled" ? "Optimization cancelled"
     : p.status === "invalid" ? "Optimizer stopped"
@@ -14774,7 +14783,6 @@ function ScheduleGrid({ onOpenTestModal }) {
   // Shown only while the rules they were built for are unchanged; a chosen week
   // is still revalidated against the current draft when it is applied.
   const [foundWeeks, setFoundWeeks] = useState(null);
-  const [optimizerMode, setOptimizerMode] = usePersistentState("shift_optimizer_mode", "balanced");
   const [previewWeek, setPreviewWeek] = useState(null); // index into foundWeeks.weeks
   const autoFillCancelRef = useRef(false);
   const autoFillUseBestRef = useRef(false);
@@ -15388,11 +15396,11 @@ function ScheduleGrid({ onOpenTestModal }) {
   // cannot be made) over plain-data inputs. Every week it reports is still a
   // draft: the page re-validates the chosen one here before it can apply, and
   // overtime still goes through approval.
-  const startCompleteSearch = (rosterOverride, fallback, seed, modeOverride) => {
+  const startCompleteSearch = (rosterOverride, fallback, seed) => {
     if(isReadOnly || !generationInputsReady || pendingProposal)return;
     completeSearchRef.current?.runner?.cancel();
     const accountingRoster=Array.isArray(rosterOverride)?rosterOverride:employees;
-    const baseStamp=overtimeInputRef.current, mode=OPTIMIZER_MODES[modeOverride]?modeOverride:(OPTIMIZER_MODES[optimizerMode]?optimizerMode:'balanced');
+    const baseStamp=overtimeInputRef.current, mode='balanced';
     const prior=new Date(Date.parse(weekStart+'T12:00:00Z')-7*86400000).toISOString().slice(0,10);
     const data=JSON.parse(JSON.stringify({mode,seed:1,initial:fallback || null,initialLabel:"Autofill's week",accountingRoster,baseline:schedule,
       previousWeekKnown:!!selectWeekHistory(history || [],prior,false),
@@ -17061,15 +17069,8 @@ function ScheduleGrid({ onOpenTestModal }) {
           ) : (
             <button onClick={()=>runAutoFill()} className="ss-btn ss-btn-md ss-btn-success">{Icon("zap", {size:13, color:"#fff"})} AUTOFILL</button>
           )}
-          <span style={{display:"inline-flex",gap:4,alignItems:"center"}}>
-            <select aria-label="Optimization effort" value={OPTIMIZER_MODES[optimizerMode]?optimizerMode:"balanced"} onChange={e=>setOptimizerMode(e.target.value)}
-              disabled={autoFillRunning} title="How long autofill keeps improving its week. Every mode keeps all hard rules."
-              style={{fontSize:12,padding:"6px 4px",borderRadius:6,border:"1px solid var(--ss-border)",background:"var(--ss-surface)",color:"var(--ss-text)"}}>
-              {Object.entries(OPTIMIZER_MODES).map(([k,m])=><option key={k} value={k}>{m.label}</option>)}
-            </select>
-            <button disabled={!generationInputsReady || autoFillRunning || !!pendingProposal} onClick={()=>startCompleteSearch()} className="ss-btn ss-btn-md ss-btn-secondary"
-              title="Improve the current draft: complete search plus neighborhood rebuilds">Optimize</button>
-          </span>
+          <button disabled={!generationInputsReady || autoFillRunning || !!pendingProposal} onClick={()=>startCompleteSearch()} className="ss-btn ss-btn-md ss-btn-secondary"
+            title="Improve the current draft: complete search plus neighborhood rebuilds">Optimize</button>
           <button onClick={runTargetedRepair} disabled={!generationInputsReady || autoFillRunning || !!pendingProposal} className="ss-btn ss-btn-md ss-btn-secondary">Repair current draft</button>
           <button onClick={runPreferenceImprovement} disabled={!generationInputsReady || autoFillRunning || !!pendingProposal} className="ss-btn ss-btn-md ss-btn-secondary">Improve preferences</button>
           <button disabled={hasDutyLocks(schedule,extShifts || [],handoffs || [])} title="Unlock duties before clearing this draft" onClick={()=>{pushUndo();resetWeekDraft();setEmpPatterns({});setScheduleIssues(null);setScheduleStale(false);}} className="ss-btn ss-btn-md ss-btn-danger">{Icon("trash-2", {size:13, color:"var(--ss-danger)"})} Clear</button>
@@ -19211,7 +19212,7 @@ function SettingsPanel({ themeName, setThemeName, customTheme, setCustomTheme, m
           desc="Used to rank schedules with the same total overtime. It never adds overtime, and approval is still required.">
           <div style={{display:"flex",flexDirection:"column",gap:8}}>
             {Object.entries(OVERTIME_DISTRIBUTIONS).map(([v,{label,desc}])=>{
-              const active = (cfg.overtimeDistribution||"balanced")===v;
+              const active = (OVERTIME_DISTRIBUTIONS[cfg.overtimeDistribution]?cfg.overtimeDistribution:DEFAULT_OVERTIME_DISTRIBUTION)===v;
               return (
                 <button key={v} onClick={()=>update("overtimeDistribution",v)} aria-pressed={active}
                   style={{display:"flex",flexDirection:"column",alignItems:"flex-start",gap:2,padding:"9px 14px",borderRadius:6,cursor:"pointer",textAlign:"left",

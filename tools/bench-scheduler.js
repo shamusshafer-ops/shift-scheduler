@@ -18,7 +18,6 @@
 //   --budget nodes --nodes 2000    search nodes (region rebuilds + whole-week
 //                                  search); reproducible, optimizer seeded
 //   --budget time --seconds 60     wall clock after autofill
-//   --mode balanced|fast|deep      optimizer mode (default balanced)
 //   --engine search                force the complete search on a new version
 //
 // --repo points at any checkout of this repository; its own load-core.js and

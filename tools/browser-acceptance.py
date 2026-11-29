@@ -4,7 +4,7 @@ Drives the page in a real browser with Playwright: autofill handing the week to
 the optimizer (in a Web Worker), pause/resume, deny and approve overtime,
 choose a listed week, persistence after reload, manual edit and undo, drag and
 drop, week transitions, saved weeks, Excel export, publication validation and
-the printed publication, Deep mode with cancel, and Use best now. Seeds the
+the printed publication, Optimize with cancel, and Use best now. Seeds the
 current 13-person roster (fixtures/roster-2026-10-15.json) into a fresh
 browser profile; nothing on your own browser is touched.
 
@@ -44,9 +44,9 @@ NM = pathlib.Path(args.libs) if args.libs else None
 LIBS = {} if not NM else {'preact@10.26.0/dist/preact.umd.js': NM/'preact/dist/preact.umd.js', 'preact@10.26.0/hooks/dist/hooks.umd.js': NM/'preact/hooks/dist/hooks.umd.js',
  'lucide@0.344.0/dist/umd/lucide.min.js': NM/'lucide/dist/umd/lucide.min.js', 'exceljs@4.4.0/dist/exceljs.min.js': NM/'exceljs/dist/exceljs.min.js',
  '@babel/standalone@7.27.1/babel.min.js': NM/'@babel/standalone/babel.min.js'}
-def seed_script(mode='fast', week='2026-12-06'):
+def seed_script(week='2026-12-06'):
     emps = json.load(open(REPO / 'fixtures' / 'roster-2026-10-15.json'))['employees']
-    seed = {'shift_employees': emps, 'shift_settings': {'maxConsecutiveShifts': 6, 'maxConsecutiveNights': 6, 'minRestHours': 8}, 'shift_week_start': week, 'shift_optimizer_mode': mode}
+    seed = {'shift_employees': emps, 'shift_settings': {'maxConsecutiveShifts': 6, 'maxConsecutiveNights': 6, 'minRestHours': 8}, 'shift_week_start': week}
     return "(() => { if (localStorage.getItem('__seeded')) return; const d = %s; for (const [k, v] of Object.entries(d)) localStorage.setItem(k, JSON.stringify(v)); localStorage.setItem('__seeded','1'); })();" % json.dumps(seed)
 def route(r):
     u = r.request.url
@@ -63,12 +63,14 @@ def guard(name, f):
 
 with sync_playwright() as p:
     browser = (p.chromium.launch(executable_path=args.chrome, args=['--no-sandbox']) if args.chrome else p.chromium.launch()) if engine == 'chromium' else p.firefox.launch()
-    ctx = browser.new_context(viewport={'width': 1500, 'height': 1100}, accept_downloads=True)
+    # Tall enough that the roster and the whole grid are on screen together: a
+    # drag that must scroll mid-drag can freeze headless Chromium (not the page).
+    ctx = browser.new_context(viewport={'width': 1500, 'height': 2600}, accept_downloads=True)
     pg = ctx.new_page()
     pg.on('pageerror', lambda e: report['page_errors'].append(str(e)))
     pg.on('console', lambda m: report['console_errors'].append(m.text) if m.type == 'error' and 'babel' not in m.text.lower() else None)
     # The native save-file picker cannot be driven headless; the page's fallback download is tested.
-    pg.route('**/*', route); pg.add_init_script(seed_script('fast')); pg.add_init_script("try { delete window.showSaveFilePicker; window.showSaveFilePicker = undefined; } catch (e) {}"); pg.goto(url)
+    pg.route('**/*', route); pg.add_init_script(seed_script()); pg.add_init_script("try { delete window.showSaveFilePicker; window.showSaveFilePicker = undefined; } catch (e) {}"); pg.goto(url)
     pg.wait_for_selector('button:has-text("AUTOFILL")', state='attached', timeout=90000)
     body = lambda: pg.inner_text('body')
     filled = lambda: (re.search(r'FILLED (\d+)/(\d+)', body()) or [None, '?', '?'])
@@ -87,8 +89,8 @@ with sync_playwright() as p:
         pg.get_by_text('Approve All', exact=True).first.click()
         pg.locator('button:has-text("PROCEED")').first.click()
 
-    modes = pg.evaluate("[...document.querySelectorAll('select')].map(s => [...s.options].map(o => o.text).join('|')).find(t => t.includes('Deep'))")
-    step('page loads; optimizer modes offered', modes == 'Fast draft|Balanced|Deep', modes)
+    pickers = pg.evaluate("[...document.querySelectorAll('select')].filter(s => [...s.options].some(o => /Fast|Deep|Balanced/.test(o.text))).length")
+    step('page loads; one Optimize button, no mode picker', btn('Optimize').count() == 1 and pickers == 0, f'{btn("Optimize").count()} Optimize button, {pickers} mode pickers')
     pg.screenshot(path=str(out / '01-loaded.png'))
     before = filled_text()
 
@@ -105,7 +107,7 @@ with sync_playwright() as p:
             step('paused optimizer does not advance', a and b and a.group(1) == b.group(1), f'{a and a.group(1)} -> {b and b.group(1)}')
         guard('paused optimizer does not advance', frozen)
         guard('resume', lambda: (btn('Resume').first.click(), time.sleep(0.8), step('resume', btn('Pause').count() > 0 or 'Finished' in body(), 'Pause offered again')))
-    ok = wait_for(lambda: 'OVERTIME APPROVAL REQUIRED' in body(), 180)
+    ok = wait_for(lambda: 'OVERTIME APPROVAL REQUIRED' in body(), 330)
     pg.screenshot(path=str(out / '02-finished.png'))
     txt = body(); i = txt.find('Finished')
     step('optimizer finishes and stages overtime for approval', ok, txt[i:i + 160].replace('\n', ' | ') if i >= 0 else '')
@@ -252,25 +254,23 @@ with sync_playwright() as p:
         step('print layout (saved publication)', 'Monday' in w.inner_text('body'), w.inner_text('body')[:120].replace('\n', ' | '))
     guard('print', printing)
 
-    # ── Deep mode, then cancel: the schedule is unchanged ──
-    def deep():
+    # ── Optimize, then cancel: the schedule is unchanged ──
+    def optimize_cancel():
         for _ in range(3):
             if btn('Close').count(): btn('Close').last.click(); time.sleep(0.5)
         pg.keyboard.press('Escape'); time.sleep(0.3)
-        sel = pg.locator('select:has(option:text("Deep"))').first; sel.select_option(label='Deep'); time.sleep(0.3)
         f0 = filled_text()
         btn('Optimize').first.click()
-        ok = wait_for(lambda: 'Deep' in body() and btn('Cancel').count() > 0 and 'neighborhood rebuilds' in body(), 30, 0.25)
+        ok = wait_for(lambda: btn('Cancel').count() > 0 and 'neighborhood rebuilds' in body(), 30, 0.25)
         time.sleep(4)
-        step('Deep mode runs', ok, (re.search(r'Deep[^\n]{0,80}', body()) or [''])[0])
+        step('Optimize runs', ok, (re.search(r'Optimizing[^\n]{0,80}', body()) or [''])[0])
         pg.locator('button:has-text("Cancel")').first.click(); time.sleep(1.5)
         t = body()
         step('cancel stops the run and keeps the schedule', filled_text() == f0 and 'OVERTIME APPROVAL REQUIRED' not in t, f'FILLED {f0} -> {filled_text()}; ' + (re.search(r'(Cancelled[^\n]{0,100}|cancel[^\n]{0,100})', t) or [''])[0])
-    guard('deep mode and cancel', deep)
+    guard('optimize and cancel', optimize_cancel)
 
-    # ── Balanced, Use best now ──
+    # ── Use best now ──
     def best_now():
-        sel = pg.locator('select:has(option:text("Deep"))').first; sel.select_option(label='Balanced'); time.sleep(0.3)
         btn('Optimize').first.click()
         wait_for(lambda: btn('Use best now').count() > 0 and 'neighborhood rebuilds' in body(), 30, 0.25); time.sleep(6)
         btn('Use best now').first.click()
