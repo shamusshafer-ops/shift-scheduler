@@ -203,6 +203,20 @@ takes precedence over yellow; a conflict with leave or training needs
 attention (salmon). The name column stays blue for
 everyone Medical-qualified, as before.
 
+### Search focus, more weeks found, sorting (added 2026-11-30)
+
+Management asked for more than six weeks to choose from, a way to sort them by
+fewest preference or day changes, and a search that prioritizes those. Settings →
+Schedule search: **Search focus** `Fewest changes` ranks preference conflicts and
+then day changes (changes from the schedule on the grid plus shift switches) right
+after total overtime, ahead of doubles, overtime spread, rest and 48h breaks; hard
+rules, coverage, the 40-hour minimum, supervisor 12h days, days off and overtime
+keep their place (management: overtime still first). **Weeks found to keep**
+(6, 12 or 20; default 12) lists more distinct weeks; the search's working pool
+stays at 6, so its behavior and benchmarks are unchanged (test: same best week and
+iterations with 6 or 20). The list has a Sort by menu, and the week preview steps
+through the shown order. With an empty grid, changes from the grid count 0.
+
 ### Export laid out like the paper schedule (added 2026-11-29)
 
 Management sent a photo of the posted Nov 29–Dec 5 schedule and asked for the

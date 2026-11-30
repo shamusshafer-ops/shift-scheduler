@@ -2841,8 +2841,8 @@ function polishSearchWeek(week, context) {
   const before=scheduleQuality(week,accountingRoster,cfg,opts);
   let next=rebalanceOvertime({...week,assignLog:week.assignLog || {}},ctx);
   next=improveSchedulePreferences(next,ctx);
-  const after=scheduleQuality(next,accountingRoster,cfg,opts);
-  if(compareScheduleQuality(after,before)>=0) return week;
+  const after=scheduleQuality(next,accountingRoster,cfg,opts),focus=searchFocus(cfg);
+  if(compareScheduleQuality(focusedQuality(after,focus),focusedQuality(before,focus))>=0) return week;
   return {...next,polishInfo:{before,after,rebalance:next.rebalanceInfo,preferences:next.preferenceInfo}};
 }
 
@@ -2888,11 +2888,12 @@ function weekDistance(a, b) {
 const QUALITY_LABELS = { hard: "hard-rule violations", coverage: "uncovered position and qualification hours", body: "uncovered staffing hours",
   shortfall: "full-time hours short of 40", supervisorExtensions: "supervisor 12-hour days", noDayOff: "people working seven days", overtime: "total overtime hours",
   doubles: "doubles (blocks over 12h)", spread: "overtime concentration", recovery: "short rest and long duties", pattern: "days off split or no 48h break",
-  transitions: "shift changes", preferences: "preference conflicts", changes: "changes from the current draft" };
-function explainRanking(qa, qb) {
-  const names = Object.keys(QUALITY);
-  for (const name of names) {
-    const i = QUALITY[name], a = qa?.[i] ?? 0, b = qb?.[i] ?? 0;
+  transitions: "shift changes", preferences: "preference conflicts", changes: "changes from the current draft",
+  dayChanges: "day changes (changes from the current draft plus shift changes)" };
+function explainRanking(qa, qb, focus = "standard") {
+  const order = SEARCH_FOCUS[focus]?.order || Object.keys(QUALITY), fa = focusedQuality(qa, focus), fb = focusedQuality(qb, focus);
+  for (let i = 0; i < order.length; i++) {
+    const name = Array.isArray(order[i]) ? "dayChanges" : order[i], a = fa?.[i] ?? 0, b = fb?.[i] ?? 0;
     if (Math.abs(a - b) > 1e-8) {
       const r = v => Math.round(v * 10) / 10;
       return { decidedBy: name, better: a < b ? "first" : "second",
@@ -2937,7 +2938,12 @@ function createScheduleOptimizer(config, runtime = {}) {
   let elapsedOffset = 0, pausedAt = null;
   const elapsed = () => (pausedAt ?? clock()) - started - elapsedOffset;
   const candidateCache = runtime.candidateCache || new Map();
-  const pool = [], maxPool = config.maxPool || 6, minDistance = config.minDistance ?? 4;
+  const pool = [], maxPool = config.maxPool || 6, minDistance = config.minDistance ?? 4, focus = searchFocus(cfg);
+  // Weeks shown to the manager: the same diversity rule as the working pool, more of them.
+  const maxKeep = Math.max(maxPool, config.weeksToKeep || weeksToKeep(cfg)), kept = maxKeep > maxPool ? [] : pool;
+  // A week with independent validation errors never ranks above a clean one.
+  const rank = e => [e.errors > 0 ? 1 : 0, ...focusedQuality(e.quality, focus)];
+  const cmp = (a, b) => compareScheduleQuality(rank(a), rank(b));
   let lastEntry = null;
   let nextId = 1, best = null, timeToFirstValidMs = null, timeToBestMs = null, lastBestAt = 0, lastBestIteration = 0, status = "running", stopReason = null;
   const initialQuality = config.initial ? quality(config.initial) : null;
@@ -2957,9 +2963,6 @@ function createScheduleOptimizer(config, runtime = {}) {
     const entry = { id: "w" + nextId++, origin, label: label || origin, week, quality: q, errors: errs.length, warnings: issues.filter(i => i.level === "warn").length,
       complete, foundAtMs: elapsed(), iteration: iterations };
     lastEntry = entry;
-    // A week with independent validation errors never ranks above a clean one.
-    const rank = e => [e.errors > 0 ? 1 : 0, ...e.quality];
-    const cmp = (a, b) => compareScheduleQuality(rank(a), rank(b));
     if (pool.some(e => weekDistance(e.week, week) === 0)) return "rejected";
     let result = "rejected";
     if (!best || cmp(entry, best) < 0) {
@@ -2968,14 +2971,21 @@ function createScheduleOptimizer(config, runtime = {}) {
       // The best complete week's searched objectives bound the whole-week search.
       if (complete && solver) solver.offerBound([q[QUALITY.supervisorExtensions], q[QUALITY.noDayOff], q[QUALITY.overtime]]);
     }
-    const near = pool.filter(e => weekDistance(e.week, week) < minDistance);
-    if (near.some(e => cmp(e, entry) <= 0) && result !== "best") return "rejected";
-    for (const e of near) pool.splice(pool.indexOf(e), 1);
-    pool.push(entry); pool.sort(cmp);
-    while (pool.length > maxPool) pool.pop();
-    if (!pool.includes(best)) { pool.unshift(best); while (pool.length > maxPool) pool.pop(); }
+    if (kept !== pool) admit(kept, entry, maxKeep, result === "best");
+    if (!admit(pool, entry, maxPool, result === "best")) return result;
     if (result !== "best" && pool.includes(entry)) result = "pooled";
     return result;
+  }
+  // Keep a week unless a better week within minDistance is already listed; the best always stays.
+  function admit(list, entry, max, isBest) {
+    if (list.some(e => weekDistance(e.week, entry.week) === 0)) return false;
+    const near = list.filter(e => weekDistance(e.week, entry.week) < minDistance);
+    if (near.some(e => cmp(e, entry) <= 0) && !isBest) return false;
+    for (const e of near) list.splice(list.indexOf(e), 1);
+    list.push(entry); list.sort(cmp);
+    while (list.length > max) list.pop();
+    if (!list.includes(best)) { list.unshift(best); while (list.length > max) list.pop(); }
+    return true;
   }
   // Whole-week complete search, seeded with the starting week when it is complete.
   let solver = null, solverSnapshot = null, solverFound = 0;
@@ -3011,7 +3021,8 @@ function createScheduleOptimizer(config, runtime = {}) {
   function worstEmployees(week, n) {
     const intervals = collectCoverageIntervals(week.ns, week.autoExtShifts || [], week.handoffs || []);
     const ranked = roster.filter(e => !excluded.has(e.id) && intervals.some(i => i.employeeId === e.id && !i.carryIn))
-      .map(e => ({ id: e.id, q: employeeQuality(e, week.ns, week.autoExtShifts || [], week.handoffs || [], intervals, cfg, qOptions).slice(QUALITY.noDayOff, QUALITY.changes) }))
+      .map(e => { const q = employeeQuality(e, week.ns, week.autoExtShifts || [], week.handoffs || [], intervals, cfg, qOptions);
+        return { id: e.id, q: focus === "standard" ? q.slice(QUALITY.noDayOff, QUALITY.changes) : focusedQuality(q, focus).slice(QUALITY.noDayOff) }; })
       .sort((a, b) => -compareScheduleQuality(a.q, b.q));
     return ranked.slice(0, n).map(r => r.id);
   }
@@ -3175,7 +3186,7 @@ function createScheduleOptimizer(config, runtime = {}) {
     if (snap.solution) {
       lastEntry = null;
       outcome = offer(polish(restoreLocks(snap.solution, j.base)), "rebuild:" + j.op, "Rebuilt (" + j.op + ")");
-      improvedBase = !!lastEntry && !lastEntry.errors && compareScheduleQuality(lastEntry.quality, j.baseEntry.quality) < 0;
+      improvedBase = !!lastEntry && !lastEntry.errors && cmp(lastEntry, j.baseEntry) < 0;
     }
     const reward = outcome === "best" ? 6 : improvedBase ? 3 : outcome === "pooled" ? 1 : 0;
     if (outcome === "best") s.newBest++;
@@ -3210,8 +3221,8 @@ function createScheduleOptimizer(config, runtime = {}) {
     })();
     return { status, stopReason, mode, modeLabel: M.label, elapsedMs: elapsed(), iterations, regionNodes, proof, structural,
       best: best ? { ...summarizeEntry(best), week: best.week } : null,
-      candidates: pool.map(e => ({ ...summarizeEntry(e), week: e.week, explanation: e === best ? null : (e.errors > 0) !== (best.errors > 0) ? { decidedBy: "errors", better: "second", text: `Ranks below: fails the schedule check (${e.errors} error${e.errors === 1 ? "" : "s"}).` } : explainRanking(e.quality, best.quality) })),
-      initialQuality, improvedOverInitial: !!(initialQuality && best && compareScheduleQuality(best.quality, initialQuality) < 0),
+      focus, candidates: kept.map(e => ({ ...summarizeEntry(e), week: e.week, explanation: e === best ? null : (e.errors > 0) !== (best.errors > 0) ? { decidedBy: "errors", better: "second", text: `Ranks below: fails the schedule check (${e.errors} error${e.errors === 1 ? "" : "s"}).` } : explainRanking(e.quality, best.quality, focus) })),
+      initialQuality, improvedOverInitial: !!(initialQuality && best && compareScheduleQuality(focusedQuality(best.quality, focus), focusedQuality(initialQuality, focus)) < 0),
       timeToFirstValidMs, timeToBestMs,
       search: ss ? { status: ss.status, phase: ss.phase, nodes: ss.nodes, candidates: ss.candidates, reasons: ss.reasons, optimization: ss.optimization || null } : null,
       operators: Object.fromEntries(Object.entries(stats).map(([k, v]) => [k, { tries: v.tries, improvements: v.improvements, newBest: v.newBest, pooled: v.pooled,
@@ -3529,6 +3540,42 @@ function employeesWithoutDayOff(employees, schedule, extShifts = [], handoffs = 
 // recovery, pattern and transitions are preferences, never hard rules.
 const QUALITY = { hard: 0, coverage: 1, body: 2, shortfall: 3, supervisorExtensions: 4, noDayOff: 5, overtime: 6, doubles: 7, spread: 8,
   recovery: 9, pattern: 10, transitions: 11, preferences: 12, changes: 13 };
+// Search focus (Settings): what ranks right after total overtime. Everything up
+// to overtime (rules, coverage, 40h, supervisor 12h days, days off, overtime)
+// keeps its place in every focus. "Fewest changes" then ranks preference
+// conflicts, then day changes (changes from the grid plus shift switches),
+// ahead of doubles, overtime spread, rest and 48h breaks.
+const SEARCH_FOCUS = {
+  standard: { label: "Standard", desc: "After overtime: doubles, who carries overtime, rest and 48h breaks, shift switches, then preferences.", order: null },
+  "fewest-changes": { label: "Fewest changes", desc: "After overtime: fewest preference conflicts, then fewest day changes (changes from the schedule on the grid plus shift switches).",
+    order: ["hard", "coverage", "body", "shortfall", "supervisorExtensions", "noDayOff", "overtime", "preferences", ["changes", "transitions"], "doubles", "spread", "recovery", "pattern"] },
+};
+const searchFocus = cfg => SEARCH_FOCUS[cfg?.searchFocus] ? cfg.searchFocus : "standard";
+// The quality vector in the focus's ranking order (standard: unchanged).
+function focusedQuality(q, focus) {
+  const order = SEARCH_FOCUS[focus]?.order;
+  return order ? order.map(n => Array.isArray(n) ? n.reduce((sum, k) => sum + (q?.[QUALITY[k]] || 0), 0) : q?.[QUALITY[n]] || 0) : q;
+}
+// How many distinct good weeks the search keeps to show (Settings). The search's
+// own working pool stays at 6; this only keeps more of the weeks it passes.
+const WEEKS_TO_KEEP_CHOICES = [6, 12, 20];
+const DEFAULT_WEEKS_TO_KEEP = 12;
+const weeksToKeep = cfg => WEEKS_TO_KEEP_CHOICES.includes(cfg?.weeksToKeep) ? cfg.weeksToKeep : DEFAULT_WEEKS_TO_KEEP;
+// Ways to order the Weeks found list. Complete weeks come first; ties keep the
+// search's ranking (Settings → Search focus).
+const FOUND_WEEK_SORTS = {
+  best: { label: "Best first" },
+  preferences: { label: "Fewest preference conflicts", key: s => s.preferences || 0 },
+  dayChanges: { label: "Fewest day changes", key: s => (s.changes || 0) + (s.transitions || 0) },
+  overtime: { label: "Least overtime", key: s => s.overtime || 0 },
+};
+const foundWeekRank = (w, focus) => [w.errors > 0 ? 1 : 0, ...focusedQuality(w.summary.quality, focus)];
+function sortFoundWeeks(weeks, sortBy = "best", focus = "standard") {
+  const key = FOUND_WEEK_SORTS[sortBy]?.key;
+  return [...(weeks || [])].sort((a, b) => (key ? (a.complete ? 0 : 1) - (b.complete ? 0 : 1) || key(a.summary) - key(b.summary) : 0)
+    || compareScheduleQuality(foundWeekRank(a, focus), foundWeekRank(b, focus)));
+}
+
 const DOUBLE_BLOCK_HOURS = 12;
 // Rest between two same-shift 8h duties on consecutive days; less is a quick turnaround.
 const RECOVERY_TARGET_HOURS = 16;
@@ -3663,7 +3710,8 @@ function scheduleQuality(result, employees, cfg = {}, options = {}, baseline) {
     recovery+=p.recovery;pattern+=p.pattern;transitions+=p.transitions;
     preferences+=preferenceFairnessCost(emp,ns,exts,handoffs,options.fairnessHistory,options.empTimeOffDays);
   }
-  if (baseline) {
+  // Changes from the schedule on the grid; an empty grid has nothing to change.
+  if (baseline && Object.values(baseline).some(a=>a?.length)) {
     const keys=s=>new Set(Object.entries(s).flatMap(([key,a])=>a.map(v=>key+"__"+v.employeeId+"__"+v.position)));
     const before=keys(baseline),after=keys(ns);
     changes=[...before].filter(k=>!after.has(k)).length+[...after].filter(k=>!before.has(k)).length;
@@ -14721,12 +14769,12 @@ function makeOptimizerWorker() {
   } catch (e) { if (url) URL.revokeObjectURL(url); return null; }
 }
 
-function OptimizerPanel({ progress: p, onPause, onResume, onUseBest, onCancel, weeks, weeksStale, appliedId, onView, onUse, pickDisabled }) {
+function OptimizerPanel({ progress: p, onPause, onResume, onUseBest, onCancel, weeks, weeksStale, appliedId, onView, onUse, pickDisabled, sortBy, onSortBy, focus = "standard" }) {
   const clock = ms => { const s = Math.max(0, Math.floor((ms || 0) / 1000)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
   const hrs = h => (Math.round((h || 0) * 10) / 10) + "h";
   const live = p.status === "searching" || p.status === "paused";
   const o = p.search?.optimization || {}, floorDetails = o.floorDetails;
-  const bestEntry = weeks?.find(w => w.id === (weeks.reduce((b, w) => !b || compareScheduleQuality(w.summary.quality, b.summary.quality) < 0 ? w : b, null) || {}).id);
+  const bestEntry = weeks?.reduce((b, w) => !b || compareScheduleQuality(foundWeekRank(w, focus), foundWeekRank(b, focus)) < 0 ? w : b, null);
   const title = p.status === "paused" ? "Optimization paused"
     : p.status === "searching" ? "Optimizing: complete search and neighborhood rebuilds"
     : p.status === "stale" ? "Inputs changed — start a new optimization"
@@ -14777,7 +14825,8 @@ function OptimizerPanel({ progress: p, onPause, onResume, onUseBest, onCancel, w
         <button onClick={onUseBest} disabled={!p.hasBest} title={p.hasBest ? "" : "No week to apply yet"} className="ss-btn ss-btn-sm ss-btn-success">Use best now</button>
         <button onClick={onCancel} className="ss-btn ss-btn-sm ss-btn-ghost">Cancel</button>
       </div>}
-      {weeks?.length > 0 && <FoundWeeksList weeks={weeks} appliedId={appliedId} onView={onView} onUse={onUse} disabled={pickDisabled} clock={clock}/>}
+      {weeks?.length > 0 && <FoundWeeksList weeks={weeks} appliedId={appliedId} onView={onView} onUse={onUse} disabled={pickDisabled} clock={clock}
+        sortBy={sortBy} onSortBy={onSortBy} focus={focus}/>}
       {weeksStale && <p style={{fontSize:11,color:"var(--ss-text-dim)"}}>The roster, rules or time off changed, so the weeks found are no longer listed.</p>}
       {p.reasons?.map((reason, i) => <p key={i} style={{fontSize:12}}>{reason}</p>)}
       {p.applied === "picked" && <p style={{fontSize:12}}>Applied {p.pickedLabel}. Overtime still requires approval, and publication requires its separate final review.</p>}
@@ -14800,14 +14849,21 @@ function weekSummaryText(s) {
     changes: r(s.changes), warnings: r(s.warnings) };
 }
 
-// Every better week the search found (and autofill's), in the order found.
-function FoundWeeksList({ weeks, appliedId, onView, onUse, disabled, clock }) {
-  const best = weeks.reduce((b, w, i) => compareScheduleQuality(w.summary.quality, weeks[b].summary.quality) < 0 ? i : b, 0);
+// Every distinct good week the search kept (and autofill's), sortable.
+function FoundWeeksList({ weeks, appliedId, onView, onUse, disabled, clock, sortBy, onSortBy, focus }) {
+  const best = weeks.reduce((b, w, i) => compareScheduleQuality(foundWeekRank(w, focus), foundWeekRank(weeks[b], focus)) < 0 ? i : b, 0);
   const th = { textAlign: "left", fontWeight: 600, fontSize: 10, letterSpacing: ".04em", textTransform: "uppercase", color: "var(--ss-text-dim)", padding: "4px 8px 4px 0" };
   const td = { padding: "5px 8px 5px 0", borderTop: "1px solid var(--ss-border)", verticalAlign: "top", fontVariantNumeric: "tabular-nums" };
   return (
     <div style={{ marginTop: 12 }}>
-      <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 4 }}>Weeks found ({weeks.length}) — best first; each differs meaningfully from the others</div>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 4 }}>
+        <div style={{ fontSize: 12, fontWeight: 700 }}>Weeks found ({weeks.length}) — each differs meaningfully from the others</div>
+        <label style={{ fontSize: 12, display: "flex", alignItems: "center", gap: 6 }}>Sort by
+          <select value={sortBy} onChange={e => onSortBy(e.target.value)} title="Day changes = changes from the schedule on the grid plus shift switches"
+            style={{ background: "var(--ss-surface-alt)", border: "1px solid var(--ss-border)", color: "var(--ss-text)", borderRadius: 6, padding: "4px 8px", fontSize: 12, fontFamily: "inherit" }}>
+            {Object.entries(FOUND_WEEK_SORTS).map(([v, { label }]) => <option key={v} value={v}>{label}</option>)}
+          </select></label>
+      </div>
       <div style={{ overflowX: "auto" }}>
         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
           <thead><tr><th style={th}>Week</th><th style={th}>Found at</th><th style={th}>Positions</th><th style={th}>Day off</th><th style={th}>Overtime</th>
@@ -14816,7 +14872,7 @@ function FoundWeeksList({ weeks, appliedId, onView, onUse, disabled, clock }) {
             <th style={th} title="People without a known break of 48 hours (two days off together) this week">No 48h break</th>
             <th style={th} title="Rests shorter than 16 hours between duties">Quick turns</th>
             <th style={th} title="Shift changes between duties (day/night counts 2)">Shift chg</th><th style={th} title="Stated preference conflicts, weighted by past weeks">Prefs</th>
-            <th style={th} title="Assignments changed from the current draft">Changes</th><th style={th} title="Warnings from the schedule check">Warn</th><th style={th}></th></tr></thead>
+            <th style={th} title="Assignments changed from the schedule on the grid when the search started">Changes</th><th style={th} title="Warnings from the schedule check">Warn</th><th style={th}></th></tr></thead>
           <tbody>
             {weeks.map((w, i) => { const t = weekSummaryText(w.summary); return (
               <tr key={w.id}>
@@ -14953,7 +15009,8 @@ function ScheduleGrid({ onOpenTestModal }) {
   // Shown only while the rules they were built for are unchanged; a chosen week
   // is still revalidated against the current draft when it is applied.
   const [foundWeeks, setFoundWeeks] = useState(null);
-  const [previewWeek, setPreviewWeek] = useState(null); // index into foundWeeks.weeks
+  const [previewWeek, setPreviewWeek] = useState(null); // id of the found week being viewed
+  const [weeksSort, setWeeksSort] = useState("best");
   const autoFillCancelRef = useRef(false);
   const autoFillUseBestRef = useRef(false);
   const completeSearchRef = useRef(null);
@@ -15151,6 +15208,9 @@ function ScheduleGrid({ onOpenTestModal }) {
   // carry-in) belongs here; the current week's own autosave must not mark
   // found weeks as stale after every edit or apply.
   const liveRulesStamp = overtimeInputStamp({ weekStart, employees, cfg, timeOffReqs, boundary: boundaryPatterns(history, weekStart, empPatterns), afExclude, swingDesig, trainingBlocks, ...weekAvailabilityField(weekAvailability) });
+  // The Weeks found list in the chosen order; the preview steps through the same order.
+  const shownWeeks = foundWeeks && foundWeeks.rulesStamp === liveRulesStamp ? sortFoundWeeks(foundWeeks.weeks, weeksSort, searchFocus(cfg)) : null;
+  const previewIndex = previewWeek != null && shownWeeks ? shownWeeks.findIndex(w => w.id === previewWeek) : -1;
   const manualInputIsCurrent=()=>{
     if(overtimeInputRef.current===liveInputStamp)return true;
     showAlert({title:"Schedule inputs changed",message:"The draft changed while this action was open. Review the current week and try the change again.",variant:"warning"});
@@ -17025,10 +17085,11 @@ function ScheduleGrid({ onOpenTestModal }) {
       </p>}
       {autoFillProgress?.engine==='optimizer' && <OptimizerPanel progress={autoFillProgress} onPause={()=>{autoFillCancelRef.current=true;}}
         onResume={resumeCompleteSearch} onUseBest={()=>completeSearchRef.current?.useBest?.()} onCancel={cancelCompleteSearch}
-        weeks={foundWeeks && foundWeeks.rulesStamp === liveRulesStamp ? foundWeeks.weeks : null} weeksStale={!!foundWeeks && foundWeeks.rulesStamp !== liveRulesStamp}
-        appliedId={foundWeeks?.appliedId} onView={setPreviewWeek} onUse={applyFoundWeek} pickDisabled={isReadOnly || !!pendingProposal}/>}
-      {previewWeek != null && foundWeeks?.weeks[previewWeek] && foundWeeks.rulesStamp === liveRulesStamp &&
-        <WeekPreviewModal entries={foundWeeks.weeks} index={previewWeek} onIndex={setPreviewWeek} onClose={()=>setPreviewWeek(null)}
+        weeks={shownWeeks} weeksStale={!!foundWeeks && foundWeeks.rulesStamp !== liveRulesStamp}
+        appliedId={foundWeeks?.appliedId} onView={i=>setPreviewWeek(shownWeeks[i]?.id ?? null)} onUse={applyFoundWeek} pickDisabled={isReadOnly || !!pendingProposal}
+        sortBy={weeksSort} onSortBy={setWeeksSort} focus={searchFocus(cfg)}/>}
+      {previewIndex >= 0 &&
+        <WeekPreviewModal entries={shownWeeks} index={previewIndex} onIndex={i=>setPreviewWeek(shownWeeks[i].id)} onClose={()=>setPreviewWeek(null)}
           onUse={applyFoundWeek} appliedId={foundWeeks.appliedId} pickDisabled={isReadOnly || !!pendingProposal}
           weekStart={weekStart} employees={foundWeeks.roster} trainingBlocks={trainingBlocks || []} timeOffReqs={timeOffReqs || []}/>}
       {!isReadOnly && <WeeklyAccountingPanel/>}
@@ -19374,6 +19435,42 @@ function SettingsPanel({ themeName, setThemeName, customTheme, setCustomTheme, m
             onChange={v => update("minRestHours", v)} />
         </Row>
       </Section>
+      )}
+
+      {settingsTab==="rules" && (
+        <Section title="Schedule search">
+        <Row label="Search focus"
+          desc="How AUTOFILL and Optimize rank weeks after overtime. Hard rules, coverage, the 40-hour minimum, days off and total overtime always come first.">
+          <div style={{display:"flex",flexDirection:"column",gap:8}}>
+            {Object.entries(SEARCH_FOCUS).map(([v,{label,desc}])=>{
+              const active = searchFocus(cfg)===v;
+              return (
+                <button key={v} onClick={()=>update("searchFocus",v)} aria-pressed={active}
+                  style={{display:"flex",flexDirection:"column",alignItems:"flex-start",gap:2,padding:"9px 14px",borderRadius:6,cursor:"pointer",textAlign:"left",
+                    border:"1.5px solid "+(active?"var(--ss-accent)":"var(--ss-border)"),background:active?"var(--ss-surface-alt)":"transparent",fontFamily:"inherit"}}>
+                  <span style={{fontSize:12,fontWeight:700,color:"var(--ss-text)"}}>{label}{active?" ✓":""}</span>
+                  <span style={{fontSize:11,color:"var(--ss-text-dim)"}}>{desc}</span>
+                </button>
+              );
+            })}
+          </div>
+        </Row>
+        <Row label="Weeks found to keep"
+          desc="How many distinct good weeks the search lists for you to compare, sort and pick from.">
+          <div style={{display:"flex",flexWrap:"wrap",gap:6}}>
+            {WEEKS_TO_KEEP_CHOICES.map(v=>{
+              const active = weeksToKeep(cfg)===v;
+              return (
+                <button key={v} onClick={()=>update("weeksToKeep",v)} aria-pressed={active}
+                  style={{padding:"7px 12px",borderRadius:6,cursor:"pointer",fontFamily:"inherit",fontSize:12,fontWeight:700,color:"var(--ss-text)",
+                    border:"1.5px solid "+(active?"var(--ss-accent)":"var(--ss-border)"),background:active?"var(--ss-surface-alt)":"transparent"}}>
+                  {v} weeks{active?" ✓":""}
+                </button>
+              );
+            })}
+          </div>
+        </Row>
+        </Section>
       )}
 
       {settingsTab==="rules" && (

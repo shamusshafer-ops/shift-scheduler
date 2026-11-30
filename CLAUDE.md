@@ -61,6 +61,8 @@ Employee objects include: qualifications, employmentType, unavailableDays, block
 - Overtime distribution default: **Volunteers first** (`DEFAULT_OVERTIME_DISTRIBUTION`); Balanced and Even remain selectable in Settings. Ranks below total overtime, so it never adds overtime.
 - **Most overtime per person** (`cfg.maxOvertimeHours`, `weeklyHourCeiling`): no cap by default, or 4–24 h. When set it is a hard rule (`overtime_cap`) for everyone; only a manager-agreed waiver on a duty bends it.
 - **Shift overlapping a carried-over shift** (`cfg.carryInOverlap`): `error` (default; rule `carry_in_overlap`) or `allow` (both kept; coverage counts the person once per hour).
+- **Search focus** (`cfg.searchFocus`, `SEARCH_FOCUS`, `focusedQuality`): `standard` (default, the `QUALITY` order) or `fewest-changes`: after total overtime, preference conflicts, then day changes (changes from the grid plus shift switches), then doubles, spread, rest and breaks. Everything up to overtime keeps its place. Used by the optimizer's ranking, `polishSearchWeek`, `explainRanking` and the Weeks found list.
+- **Weeks found to keep** (`cfg.weeksToKeep`, 6 / 12 / 20, default 12): the optimizer lists that many distinct weeks (`kept`); its working pool stays at 6, so the search itself is unchanged. The list sorts by best, fewest preference conflicts, fewest day changes or least overtime (`sortFoundWeeks`; complete weeks first). Changes from the grid count nothing when the grid was empty.
 
 ### Key UI Components
 - `ScheduleGrid` — main weekly grid with slot assignment

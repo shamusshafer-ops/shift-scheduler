@@ -80,9 +80,9 @@ const ctxFor = (emps, extra = {}) => {
   const empTimeOffDays = c.buildTimeOffAvailability([], weekStart, null);
   const validateSchedule = (ns, x, roster, h) => [...c.validateCoverage(ns, emps, x, h).filter(i => i.type !== 'overstaffed'),
     ...c.validateAssignmentPolicy(ns, emps, sc.cfg, { extShifts: x, handoffs: h, empTimeOffDays, ptoHoursByEmployee: {} })];
-  return { source: emps.filter(x => !(extra.excludedIds || []).includes(x.id)), accountingRoster: emps, cfg: sc.cfg, empTimeOffDays, ptoHoursByEmployee: {}, enrichedPatterns: {}, fairnessHistory: {}, validateSchedule };
+  return { source: emps.filter(x => !(extra.excludedIds || []).includes(x.id)), accountingRoster: emps, cfg: { ...sc.cfg, ...(extra.cfg || {}) }, empTimeOffDays, ptoHoursByEmployee: {}, enrichedPatterns: {}, fairnessHistory: {}, validateSchedule };
 };
-const optimizerFor = (initial, extra = {}) => c.createScheduleOptimizer({ mode: 'balanced', seed: 7, deterministic: true, idleIterations: 1e9, maxIterations: extra.iterations || 12,
+const optimizerFor = (initial, extra = {}) => c.createScheduleOptimizer({ mode: 'balanced', seed: 7, deterministic: true, idleIterations: 1e9, maxIterations: extra.iterations || 12, weeksToKeep: extra.weeksToKeep,
   initial, searchInput: { weekStart, employees: sc.employees, cfg: sc.cfg, schedule: extra.schedule || {}, extShifts: [], handoffs: [], timeOffReqs: [], history: [], empPatterns: {},
     excludedIds: extra.excludedIds || [] }, context: ctxFor(sc.employees, extra), globalSearch: extra.globalSearch, operators: extra.operators });
 const run = opt => { let s; do { s = opt.advance({ iterations: 1, searchSteps: 300 }); } while (s.status === 'running'); return s; };
@@ -221,4 +221,65 @@ test('a duty overlapping the same person\'s carried-over work is a rule error or
   assert.equal(c.weeklyEmployeeHours(x, ns, [carry], [], {}).workedHours, 8);
   const cov = c.analyzeShiftCoverage('Sunday', 'first', ns, [x], [carry], []);
   assert(cov.segments.every(sg => sg.filled <= 1), 'one person, counted once per hour');
+});
+
+// Search focus, weeks to keep and the sortable Weeks found list (2026-11-30).
+const qv = o => { const q = Array(14).fill(0); for (const [k, x] of Object.entries(o)) q[c.QUALITY[k]] = x; return q; };
+test('search focus: "fewest changes" ranks preferences, then day changes, right after overtime', () => {
+  const F = 'fewest-changes', cmpF = (x, y) => c.compareScheduleQuality(c.focusedQuality(x, F), c.focusedQuality(y, F));
+  const calm = qv({ overtime: 8, doubles: 3, preferences: 1 }), tidy = qv({ overtime: 8, doubles: 0, preferences: 4 });
+  assert(c.compareScheduleQuality(tidy, calm) < 0, 'standard: fewer doubles wins');
+  assert(cmpF(calm, tidy) < 0, 'fewest changes: fewer preference conflicts wins');
+  // Overtime and everything above it keep their place.
+  assert(cmpF(qv({ overtime: 8, preferences: 9 }), qv({ overtime: 16 })) < 0);
+  assert(cmpF(qv({ shortfall: 1 }), qv({ overtime: 40, preferences: 20 })) > 0);
+  // Day changes = changes from the grid plus shift switches.
+  assert(cmpF(qv({ changes: 2, transitions: 1 }), qv({ changes: 1, transitions: 3 })) < 0);
+  assert.equal(c.searchFocus({}), 'standard'); assert.equal(c.searchFocus({ searchFocus: 'nonsense' }), 'standard');
+  assert.deepEqual(c.focusedQuality(calm, 'standard'), calm);
+  const r = c.explainRanking(tidy, calm, F);
+  assert.equal(r.decidedBy, 'preferences'); assert.match(r.text, /^Ranks below: preference conflicts 4 vs 1/);
+  assert.equal(c.explainRanking(qv({ changes: 4 }), qv({ transitions: 1 }), F).decidedBy, 'dayChanges');
+});
+
+test('search focus: the optimizer picks the best week by the focus, whatever order weeks arrive in', () => {
+  const pool = run(optimizerFor(autofill, { iterations: 6, globalSearch: false })).candidates.filter(x => x.complete).map(x => x.week);
+  assert(pool.length >= 2, 'fixture needs two valid weeks');
+  const F = 'fewest-changes', q = w => c.scheduleQuality(w, sc.employees, sc.cfg, {});
+  const want = pool.reduce((b, w) => c.compareScheduleQuality(c.focusedQuality(q(w), F), c.focusedQuality(q(b), F)) < 0 ? w : b);
+  for (const order of [pool, [...pool].reverse()]) {
+    const o = optimizerFor(null, { globalSearch: false, cfg: { searchFocus: F } });
+    for (const w of order) o.offer(w, 'test');
+    const snap = o.snapshot();
+    assert.deepEqual(snap.best.quality, q(want)); assert.equal(snap.focus, F);
+  }
+});
+
+test('weeks to keep: more weeks listed, the search itself unchanged', () => {
+  const six = run(optimizerFor(autofill, { weeksToKeep: 6 })), more = run(optimizerFor(autofill, { weeksToKeep: 20 }));
+  assert.deepEqual(more.best.quality, six.best.quality, 'same search, same best week');
+  assert.equal(more.iterations, six.iterations);
+  assert(six.candidates.length <= 6 && more.candidates.length <= 20 && more.candidates.length >= six.candidates.length);
+  assert(more.candidates.some(x => x.id === more.best.id), 'the best week is always listed');
+  for (let i = 0; i < more.candidates.length; i++) for (let j = i + 1; j < more.candidates.length; j++)
+    assert(c.weekDistance(more.candidates[i].week, more.candidates[j].week) >= 4, 'listed weeks differ meaningfully');
+  assert.equal(c.weeksToKeep({}), 12); assert.equal(c.weeksToKeep({ weeksToKeep: 20 }), 20); assert.equal(c.weeksToKeep({ weeksToKeep: 7 }), 12);
+});
+
+test('changes from the grid: nothing counts when the grid was empty', () => {
+  const q = base => c.scheduleQuality(autofill, sc.employees, sc.cfg, {}, base)[c.QUALITY.changes];
+  assert.equal(q({}), 0); assert.equal(q({ Monday__first: [] }), 0);
+  const one = JSON.parse(JSON.stringify(autofill.ns)); one.Monday__first = one.Monday__first.slice(1);
+  assert.equal(q(one), 1); assert.equal(q(autofill.ns), 0);
+});
+
+test('Weeks found sorting: complete weeks first, then the chosen measure, ties by the search ranking', () => {
+  const wk = (id, s, complete = true) => ({ id, complete, errors: complete ? 0 : 1, summary: { quality: qv(s), ...s } });
+  const weeks = [wk('a', { overtime: 8, preferences: 5, changes: 6, transitions: 0 }), wk('b', { overtime: 16, preferences: 1, changes: 2, transitions: 2 }),
+    wk('c', { overtime: 8, preferences: 2, changes: 0, transitions: 2 }), wk('x', { coverage: 8, preferences: 0, changes: 0, transitions: 0 }, false)];
+  const ids = (by, focus) => c.sortFoundWeeks(weeks, by, focus).map(w => w.id).join('');
+  assert.equal(ids('best'), 'acbx');
+  assert.equal(ids('preferences'), 'bcax'); assert.equal(ids('dayChanges'), 'cbax'); assert.equal(ids('overtime'), 'acbx');
+  assert.equal(ids('best', 'fewest-changes'), 'cabx');
+  assert.equal(weeks.map(w => w.id).join(''), 'abcx', 'the list itself is not reordered');
 });
