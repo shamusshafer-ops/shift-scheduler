@@ -22,7 +22,8 @@ const flag = name => process.argv.includes('--' + name);
 
 function loadRoster(file) {
   const d = JSON.parse(fs.readFileSync(file, 'utf8'));
-  const list = d.employees || d.rosters?.[0]?.employees || d.data?.shift_employees;
+  const excluded = d.excludedFromAutofill || d.data?.shift_af_exclude || [];
+  const list = (d.employees || d.rosters?.[0]?.employees || d.data?.shift_employees)?.filter(e => !excluded.includes(e.id));
   if (!Array.isArray(list)) throw new Error('No employees in ' + file);
   const employees = list.map(e => ({ unavailableDays: [], blockedShifts: [], preferredShifts: [], preferredDaysOff: [], requiredShift: null,
     maxShiftsPerWeek: null, swingEligible: [], ...e }));
@@ -120,7 +121,7 @@ function summarize(employees, r) {
 }
 
 if (require.main === module) {
-  const loaded = loadRoster(arg('roster', path.join(REPO, 'fixtures/roster-2026-09-27.json'))), settings = loaded.settings;
+  const loaded = loadRoster(arg('roster', path.join(REPO, 'fixtures/roster-2026-10-15.json'))), settings = loaded.settings;
   // --set "D Pete,L Hillenburg" --as '{"splitShiftEligible":true}' tries a roster change without editing the file.
   const changed = arg('set', '').split(',').filter(Boolean), patch = JSON.parse(arg('as', '{}'));
   const employees = loaded.employees.map(e => changed.includes(e.name) ? { ...e, ...patch } : e);

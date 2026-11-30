@@ -1,0 +1,162 @@
+{
+ "engine": "chromium",
+ "steps": [
+  {
+   "step": "page loads; one Optimize button, no mode picker",
+   "ok": true,
+   "detail": "1 Optimize button, 0 mode pickers"
+  },
+  {
+   "step": "autofill hands the week to the optimizer",
+   "ok": true,
+   "detail": "29s"
+  },
+  {
+   "step": "optimizer runs in a background worker",
+   "ok": true,
+   "detail": "panel does not say it runs in this tab"
+  },
+  {
+   "step": "pause",
+   "ok": true,
+   "detail": "Resume offered"
+  },
+  {
+   "step": "paused optimizer does not advance",
+   "ok": true,
+   "detail": "0 -> 0"
+  },
+  {
+   "step": "resume",
+   "ok": true,
+   "detail": "Pause offered again"
+  },
+  {
+   "step": "optimizer finishes and stages overtime for approval",
+   "ok": true,
+   "detail": "Finished \u2014 no better week for 1:00 | COVERAGE | Complete | OVERTIME | 56h \u00b7 max 24h | DAYS OFF | everyone has one | LOWEST POSSIBLE | \u2265 48h OT |  | Complete and valid; the best fou"
+  },
+  {
+   "step": "finished week is complete and valid",
+   "ok": true,
+   "detail": "Complete and valid; the best found within the search so far."
+  },
+  {
+   "step": "Weeks found lists comparison columns",
+   "ok": true,
+   "detail": "WEEK FOUND AT POSITIONS DAY OFF OVERTIME MAX OT OT NOT ASKED DOUBLES NO 48H BREAK QUICK TURNS SHIFT CHG PREFS CHANGES WARN       "
+  },
+  {
+   "step": "lower-ranked weeks explain why",
+   "ok": true,
+   "detail": "Ranks below: overtime concentration 16336 vs 12472; everything ranked higher is equal."
+  },
+  {
+   "step": "denying overtime keeps the schedule unchanged",
+   "ok": true,
+   "detail": "FILLED 0/68 -> 0/68"
+  },
+  {
+   "step": "a listed week can be chosen",
+   "ok": true,
+   "detail": "6 enabled"
+  },
+  {
+   "step": "approved week is applied",
+   "ok": true,
+   "detail": "FILLED 68/68"
+  },
+  {
+   "step": "schedule persists after reload",
+   "ok": true,
+   "detail": "68/68 -> 68/68"
+  },
+  {
+   "step": "manual edit: remove an assignment",
+   "ok": true,
+   "detail": "68/68 -> 67/68"
+  },
+  {
+   "step": "undo restores it",
+   "ok": true,
+   "detail": "-> 68/68"
+  },
+  {
+   "step": "drag and drop from the roster onto the grid",
+   "ok": true,
+   "detail": "removed J. Parks: 67/68; dragged back into the open slot: 68/68"
+  },
+  {
+   "step": "previous week and back (the live week is kept)",
+   "ok": true,
+   "detail": "Week of 12/06 -> Week of 11/29 (FILLED 0/68) -> Week of 12/06 (FILLED 68/68)"
+  },
+  {
+   "step": "saved weeks: save and list a week",
+   "ok": true,
+   "detail": "Acceptance snapshot listed"
+  },
+  {
+   "step": "saved weeks dialog closes",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "Excel export: preview, then download a workbook",
+   "ok": true,
+   "detail": "ShiftSchedule_2026-12-06.xls 36037 bytes"
+  },
+  {
+   "step": "publish dialog lists blocking issues and overtime decisions",
+   "ok": true,
+   "detail": "5 blocking issue(s)."
+  },
+  {
+   "step": "publish a validated week",
+   "ok": true,
+   "detail": "Saved publications | 2026-12-06 \u00b7 Acceptance Test \u00b7 2026-11-29T14:34:45.537ZPrint saved publication"
+  },
+  {
+   "step": "print layout (saved publication)",
+   "ok": true,
+   "detail": "Published weekly schedule \u2014 2026-12-06 |  | Published by Acceptance Test \u00b7 2026-11-29T14:34:45.537Z \u00b7 Record pub-17959628855"
+  },
+  {
+   "step": "Optimize runs",
+   "ok": true,
+   "detail": "Optimizing: complete search and neighborhood rebuilds"
+  },
+  {
+   "step": "cancel stops the run and keeps the schedule",
+   "ok": true,
+   "detail": "FILLED 68/68 -> 68/68; cancelled"
+  },
+  {
+   "step": "Use best now stops and applies or stages approval",
+   "ok": true,
+   "detail": "OVERTIME APPROVAL REQUIRED"
+  },
+  {
+   "step": "Settings: overtime cap selectable and saved",
+   "ok": true,
+   "detail": "maxOvertimeHours=8"
+  },
+  {
+   "step": "Settings: carried-over overlap selectable and saved",
+   "ok": true,
+   "detail": "carryInOverlap=allow"
+  },
+  {
+   "step": "Settings: defaults restored",
+   "ok": true,
+   "detail": "{'maxOvertimeHours': None, 'carryInOverlap': 'error'}"
+  },
+  {
+   "step": "no uncaught page errors",
+   "ok": true,
+   "detail": ""
+  }
+ ],
+ "page_errors": [],
+ "console_errors": []
+}

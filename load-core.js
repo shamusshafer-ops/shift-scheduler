@@ -37,7 +37,7 @@ if (fs.existsSync(__dirname + "/core.js")) {
 }
 // indirect eval would lose const/function scope; use Function in global-ish scope via module eval
 const exportsList = [
-  "buildScheduleExportModel", "scheduleExportDutyLabel", "scheduleExportXml", "scheduleExportHtml", "SCHEDULE_EXPORT_COLORS",
+  "buildScheduleExportModel", "scheduleExportDutyLabel", "scheduleExportXml", "scheduleExportHtml", "SCHEDULE_EXPORT_COLORS", "SCHEDULE_EXPORT_YELLOW_OVER_SHIFT_HOURS",
   "buildAutoFill", "buildAutoFillSteps", "calcRestGap", "calcConsecutiveHours", "calcConsecutiveNights",
   "canFillPos", "getAvailPos", "REGULAR_SLOTS", "SUP_SLOT_DAY", "cellKey",
   "DAYS", "SHIFTS", "POSITIONS", "ALL_POSITIONS", "SHIFT_HOURS", "FT_MIN_HOURS",
@@ -64,10 +64,10 @@ const exportsList = [
   "isMissingStorageError", "runSchemaMigrations",
   "selectWeekHistory", "scheduleViewSnapshot", "makeHistoryEntry", "upsertHistoryEntry", "scheduleWeekTransition", "historyDataIssues",
   "hasDutyLocks", "lockedDutyIssues", "preferenceBurden", "buildPreferenceHistory", "preferenceFairnessCost", "improveSchedulePreferences", "buildLockedAutoFill",
-  "remainingSlotCapacity", "buildCallOffList", "callOffNeeds", "callOffPosition", "compareScheduleQuality", "scheduleQuality", "repairScheduleCompletion", "buildCompletionDiagnostics",
+  "remainingSlotCapacity", "buildCallOffList", "callOffNeeds", "callOffPosition", "compareScheduleQuality", "scheduleQuality", "SEARCH_FOCUS", "searchFocus", "focusedQuality", "WEEKS_TO_KEEP_CHOICES", "weeksToKeep", "FOUND_WEEK_SORTS", "foundWeekRank", "sortFoundWeeks", "repairScheduleCompletion", "buildCompletionDiagnostics",
   "overtimeCreditLimits", "trimOvertimeProposal", "resolveOvertimeProposal", "repairScheduleGaps",
   "overtimeLowerBound", "SEARCH_IDLE_LIMIT_MS", "rebalanceOvertime", "repairWithRelays", "relayNeighbourhood", "handoffSourceSpan", "handoffSourceDay", "handoffSourcesFor", "roleReachable", "relayGapPossible", "findFixSuggestionsSteps", "staffingInsightsSteps", "WAIVABLE_RULES", "suggestionAskText", "swingShapeAllowed", "stretchIssues", "employeeStretches", "doubleShiftCount", "handoffAllowedLikeDuty", "HANDOFF_EXT_EQUIV", "QUALITY", "employeesWithoutDayOff", "employeeDutyDays", "supervisorExtensions", "isSupervisorExtension",
-  "employeeQuality", "employeeWorkPattern", "polishSearchWeek", "RECOVERY_TARGET_HOURS", "fairnessFromWeeks", "historicalOvertimeWeight", "overtimeFloorDetails",
+  "employeeQuality", "employeeWorkPattern", "repeatingWeekPattern", "blockShiftClass", "previousWeekKnownFrom", "effectiveOvertimePref", "createScheduleOptimizer", "OPTIMIZER_MODES", "coverageCapability", "searchCandidates", "createOptimizerRunner", "hydrateOptimizerConfig", "overtimeSpreadCost", "OVERTIME_DISTRIBUTIONS", "DEFAULT_OVERTIME_DISTRIBUTION", "OVERTIME_CAP_CHOICES", "shiftRoleHolders", "overtimeCapHours", "weeklyHourCeiling", "CARRY_IN_OVERLAP_MODES", "carryInOverlapAllowed", "newRowsInsideOwnExtended", "makeWeekValidator", "weekComparisonDetails", "runOptimizerWorker", "weekDistance", "explainRanking", "polishSearchWeek", "RECOVERY_TARGET_HOURS", "fairnessFromWeeks", "historicalOvertimeWeight", "overtimeFloorDetails",
 ];
 const wrapped = src + "\n;module.exports = {" +
   exportsList.map(n => `${n}: (typeof ${n} !== "undefined" ? ${n} : undefined)`).join(",") + "};";

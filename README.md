@@ -32,19 +32,25 @@ Every shift must include at minimum:
 ---
 
 ## Files
-- `ShiftScheduler_1_.jsx` — React component version
-- `ShiftScheduler_latest loop.html` — Standalone HTML version
+- `ShiftScheduler_latest loop.html` — the application (standalone HTML)
+- `archive/` — the first-commit React prototype, kept for history only (see `archive/README.md`)
 
 ## Getting Started
-Open `ShiftScheduler_latest loop.html` in a browser for the standalone version,
-or import `ShiftScheduler_1_.jsx` into a React project.
+Open `ShiftScheduler_latest loop.html` in a browser. **AUTOFILL** builds a week and
+hands it to the optimizer; **Optimize** improves the current draft. Overtime always needs a manager's approval before it is applied.
+How the optimizer works and what it proves: `docs/phase-2-optimization.md`.
 
 ## Weekly Excel Export
-The standalone app's Excel preview and `.xls` download share the same layout and data:
-green Sunday–Saturday date header, abbreviated names, worked hours, shift-group
-separators, medical-name shading, color legend, and supervisor approval notice.
-The workbook prints in landscape, one page wide, with extra pages for larger rosters.
-Exports remain marked **DRAFT**; use the publication workflow for an approved schedule.
+The standalone app's Excel preview and `.xls` download share the same layout and
+data, laid out like the site's paper schedule: a green header with the week as
+"Nov 29th-Dec 5th" and each day with its date; abbreviated names with their hours
+(no line between them); rows banded white and grey; one blank row after the
+first-shift group; a blank row, the `OT:` total and the date printed (yellow) at
+the bottom; the yellow "Any changes to this schedule must be approved by a
+Supervisor in advance*" notice; and the Medical / Overtime / Attention /
+Requested Off legend. Calibri 16. The workbook prints landscape on one page.
+Exports remain marked **DRAFT** (small text beside the legend); use the
+publication workflow for an approved schedule.
 
 | Code | Actual duty |
 |------|-------------|
@@ -54,8 +60,9 @@ Exports remain marked **DRAFT**; use the publication workflow for an approved sc
 | `12A` | 6 a.m.–6 p.m. |
 | `12P` | 6 p.m.–6 a.m. the following day |
 | `1+2` / `2+3` | Consecutive 16-hour double |
-| `-Scale` | Explicit scale assignment |
-| `x` / `Off` / `Vac` | Unscheduled / approved time off / approved vacation |
+| `10A-10P` etc. | Any other duty, with its actual times |
+| `-` after a code | That shift's Scale (one per shift per day) |
+| `x` / `Off` / `Class` | Not working / approved time off / training |
 
 Early arrival and late stay are combined with the employee's actual duty interval:
 only an exact 6–6 duty becomes `12A` or `12P`. Other hours retain explicit times.
@@ -63,9 +70,14 @@ Overnight duties appear on their start day; a pair half starting outside the wee
 is explicitly labeled in the nearest edge cell. Handwritten markings in the
 reference are not reproduced.
 
-Blue name/hour cells identify Medical qualifications. Yellow duty cells cross the
-40-work-hour weekly threshold; orange flags off-shift or unusual duties and leave
-conflicts; green identifies approved time off. Leave never hides assigned work.
-The Employee Hours sheet separates worked hours, approved PTO credits, total
-credits and overtime. Training times are shown but excluded from the scheduler's
-worked-hour accounting. Historical exports use the saved week's data.
+Name and hours cells are blue for Medical-qualified people; a lighter blue day
+cell is that shift's Medic (one per shift per day). Yellow marks a shift longer
+than 8 hours; weekly overtime shows in the hours column and the `OT:` total
+(every hour past 40). Dark green is approved time off
+or a class; Attention (salmon) is a duty that conflicts with leave or a class.
+Leave never hides assigned work. Below 40 worked hours the hours cell says what
+makes up the rest (`36+PTO`, `32+Class`). Someone with no work, leave or class
+that week has a blank row. The Employee Hours sheet separates worked hours,
+approved PTO credits, total credits and overtime. Training times are shown but
+excluded from the scheduler's worked-hour accounting. Historical exports use the
+saved week's data.

@@ -188,6 +188,17 @@ test('published print rows include unpreferred and unscheduled people exactly on
  assert(rows.find(r=>r.employeeId==='on-call').workedHours===0);assert(html.includes('Not scheduled'));
  assert(!html.includes('<script>'));assert(html.includes('&lt;script&gt;'));
 });
+test('the printed publication marks each shift\'s Medic in blue and its Scale with "-" after the code',()=>{
+ const s=fixture(),record=publish(s),rows=publicationRows(record.snapshot),html=publicationPrintHtml(record);
+ const duties=rows.flatMap(r=>r.days.flatMap(d=>d.duties));
+ for(const slot of c.DAYS.flatMap(day=>['first','second','third'].map(shiftId=>({day,shiftId})))) {
+  const span=c.shiftInterval(slot.day,slot.shiftId),on=duties.filter(d=>d.start<span.end && d.end>span.start);
+  if(!on.length) continue;
+  assert(on.filter(d=>d.medic).length>=1 && on.filter(d=>d.scale).length>=1,`${slot.day} ${slot.shiftId} shows its roles`);
+ }
+ assert(duties.filter(d=>d.scale).every(d=>/-$/.test(d.code)) && duties.filter(d=>!d.scale).every(d=>!/-$/.test(d.code)));
+ assert(html.includes('class="medic"') && html.includes('that shift\'s Scale'));
+});
 test('print rows preserve handoffs and Saturday extended halves starting the following Sunday',()=>{
  const s=fixture();s.extShifts=[{day:'Saturday',pairId:'split',empBId:'on-call'}];
  s.handoffs=[{day:'Sunday',employeeId:'first-0-0',type:'late-stay',sourceShiftId:'first',targetShiftId:'second',position:'Guard',hours:4}];
