@@ -2952,7 +2952,7 @@ function improveSchedulePreferences(input,context) {
   const allowed=new Set(source.map(e=>e.id)),baseline=result.ns,started=Date.now();let nodes=0,transactions=0,limited=false;
   const maxNodes=Number.isFinite(context.preferenceMaxNodes)?Math.max(0,Math.min(20000,context.preferenceMaxNodes)):4000;
   const maxMs=Number.isFinite(context.preferenceSearchMs)?Math.max(0,Math.min(1500,context.preferenceSearchMs)):500;
-  const stop=()=>{if(nodes>=maxNodes || (!context.ignoreTimeBudget && Date.now()-started>=maxMs)) limited=true;return limited;};
+  const stop=()=>{if(nodes>=maxNodes || context.timeLeftMs?.()===0 || (!context.ignoreTimeBudget && Date.now()-started>=maxMs)) limited=true;return limited;};
   const beforeScore=scheduleQuality(result,accountingRoster,cfg,options,baseline);
   const byId=new Map(accountingRoster.map(e=>[e.id,e])),exts=options.extShifts,hos=options.handoffs;
   // Canonical cost of the touched slots and people only; the rest of the week is unchanged.
@@ -3038,7 +3038,7 @@ function rebalanceOvertime(input,context) {
   // rebalanceMaxNodes (optional) caps evaluated moves, for reproducible runs.
   const maxNodes=Number.isFinite(context.rebalanceMaxNodes)?Math.max(0,context.rebalanceMaxNodes):Infinity;
   // ignoreTimeBudget (reproducible runs): only the move cap applies.
-  const timeUp=()=>{if((!context.ignoreTimeBudget && Date.now()-started>=maxMs) || nodes>=maxNodes) limited=true;return limited;};
+  const timeUp=()=>{if(context.timeLeftMs?.()===0 || (!context.ignoreTimeBudget && Date.now()-started>=maxMs) || nodes>=maxNodes) limited=true;return limited;};
   // The canonical per-person entries (employeeQuality), from shortfall on.
   const qOptions={ptoHoursByEmployee,empPatterns:enrichedPatterns,fairnessHistory,empTimeOffDays};
   const personCost=(emp,sched)=>employeeQuality(emp,sched,exts,handoffs,collectCoverageIntervals(sched,exts,handoffs),cfg,qOptions).slice(QUALITY.shortfall,QUALITY.changes);
@@ -3239,9 +3239,13 @@ function createScheduleOptimizer(config, runtime = {}) {
   const rng = createScheduleRandom((config.seed >>> 0) || 1);
   const pick = list => list[Math.floor(rng() * list.length)];
   const clock = () => Date.now();
-  const started = clock();
+  // AutoFill and its optimizer share one optional limit, including worker startup.
+  // Keep the same fixed rounds and node budgets until that limit is reached.
+  const timed = Number.isFinite(config.timeLimitMs) && config.timeLimitMs > 0;
+  const started = timed && Number.isFinite(config.searchStartedAt) ? config.searchStartedAt : clock();
   let elapsedOffset = 0, pausedAt = null;
   const elapsed = () => (pausedAt ?? clock()) - started - elapsedOffset;
+  const remainingMs = () => timed ? Math.max(0, config.timeLimitMs - elapsed()) : Infinity;
   const candidateCache = runtime.candidateCache || new Map();
   const pool = [], maxPool = config.maxPool || 6, minDistance = config.minDistance ?? 4, focus = searchFocus(cfg);
   // Weeks shown to the manager: the same diversity rule as the working pool, more of them.
@@ -3306,8 +3310,9 @@ function createScheduleOptimizer(config, runtime = {}) {
     solverSnapshot = solver.snapshot();
   }
   const polishContext = () => ({ ...ctx, source: ctx.source || roster.filter(e => !excluded.has(e.id)),
+    timeLeftMs: timed ? remainingMs : undefined,
     ...(deterministic ? M.repair : { rebalanceSearchMs: M.polishMs / 2, preferenceSearchMs: M.polishMs / 2, ignoreTimeBudget: false }) });
-  const polish = w => { try { return polishSearchWeek(w, polishContext()); } catch (e) { return w; } };
+  const polish = w => { if (!remainingMs()) return w; try { return polishSearchWeek(w, polishContext()); } catch (e) { return w; } };
   function harvestSolver() {
     const fresh = solver.foundWeeks(solverFound);
     solverFound += fresh.length;
@@ -3590,15 +3595,16 @@ function createScheduleOptimizer(config, runtime = {}) {
     if (solverActive()) {
       const target = solverSnapshot.nodes + (!best?.complete ? 300 : M.wholeWeekNodes || 60);
       for (let batch = 0; batch < 400; batch++) {
-        solverSnapshot = solver.advance({ maxSteps: searchSteps, timeSliceMs: Infinity });
-        if (!solverActive() || solverSnapshot.nodes >= target) break;
+        solverSnapshot = solver.advance({ maxSteps: searchSteps, timeSliceMs: remainingMs() });
+        if (!solverActive() || solverSnapshot.nodes >= target || !remainingMs()) break;
         yield;
       }
       harvestSolver();
     }
+    if (!remainingMs()) return;
     job = startJob();
     if (job) {
-      while (!advanceJob(job, Infinity)) yield;
+      while (!advanceJob(job, remainingMs())) yield;
       finishJob(job);
       job = null;
     } else if (!solverActive()) {
@@ -3621,9 +3627,17 @@ function createScheduleOptimizer(config, runtime = {}) {
       if (deterministic) {
         const endRound = rounds + iterBudget;
         do {
+          if (!remainingMs()) break;
           round ||= fixedRound(searchSteps);
           if (round.next().done) round = null;
         } while (status === "running" && rounds < endRound && clock() < deadline);
+        if (status === "running" && !remainingMs()) {
+          // A slice can end before the usual end-of-round collection.
+          if (solver) harvestSolver();
+          if (job) { job.search.cancel(); job = null; }
+          round = null;
+          status = "done"; stopReason = "time-limit";
+        }
       } else while (clock() < deadline && status === "running") {
         const incomplete = !best?.complete;
         if (solverActive() && (!job || incomplete || turn++ % 3 === 0)) {
@@ -4199,11 +4213,12 @@ function repairWithRelays(input, context) {
     let result, stopAt = allowance;
     if (allowance <= 0) continue;
     do {
-      result = solver.advance({maxSteps: Math.min(400, stopAt - (result?.steps || 0)), timeSliceMs: Infinity});
+      result = solver.advance({maxSteps: Math.min(400, stopAt - (result?.steps || 0)), timeSliceMs: context.timeLeftMs?.() ?? Infinity});
       if (result.solution) stopAt = Math.min(stopAt, result.steps + 1200);
-    } while (result.status === "searching" && result.steps < stopAt);
+    } while (result.status === "searching" && result.steps < stopAt && context.timeLeftMs?.() !== 0);
     info.steps += result.steps;
     result = solver.cancel?.() || result;
+    if (context.timeLeftMs?.() === 0) { info.limited = true; break; }
     const w = result.solution;
     if (!w) continue;
     // Drop the temporary holds again; only the manager's locks stay.
@@ -4421,7 +4436,9 @@ function* findFixSuggestionsSteps(input, context) {
 // An estimate for this week, not a promise for every week.
 function* staffingInsightsSteps(context) {
   const {accountingRoster, cfg = {}, empTimeOffDays, ptoHoursByEmployee = {}, enrichedPatterns = {}, fairnessHistory = {}} = context;
-  const started = Date.now(), maxMs = Number.isFinite(context.insightMs) ? context.insightMs : 180000;
+  const started = context.insightStartedAt ?? Date.now();
+  const maxMs = context.insightMs === 0 ? Infinity : Number.isFinite(context.insightMs) ? context.insightMs : 180000;
+  const timeLeftMs = () => Math.max(0, started + maxMs - Date.now());
   const seededRandom = seed => { let x = seed >>> 0; return () => { x = (x * 1664525 + 1013904223) >>> 0; return x / 4294967296; }; };
   function* plan(roster) {
     // Same random sequence for every variant, so differences come from the roster.
@@ -4429,16 +4446,24 @@ function* staffingInsightsSteps(context) {
       ...validateAssignmentPolicy(s, roster, cfg, {extShifts: x, handoffs: h, empTimeOffDays, ptoHoursByEmployee, empPatterns: enrichedPatterns})];
     const steps = buildAutoFillSteps(roster, cfg, empTimeOffDays, enrichedPatterns, [], false, {roster, ptoHoursByEmployee, rng:seededRandom(7)});
     let step;
-    while (!(step = steps.next()).done) yield;
+    while (timeLeftMs()) {
+      step = steps.next();
+      if (step.done) break;
+      yield;
+    }
+    if (!step?.done || !timeLeftMs()) return null;
     let r = {ns: step.value.schedule, autoExtShifts: [], handoffs: [], usedPatterns: step.value.usedPatterns || {}, assignLog: {}, hourTracker: step.value.hourTracker || {}};
     const ctx = {source: roster, accountingRoster: roster, cfg, empTimeOffDays, ptoHoursByEmployee, enrichedPatterns, fairnessHistory, validateSchedule: validate,
-      repairSearchMs: 600, rebalanceSearchMs: 600};
+      repairSearchMs: 600, rebalanceSearchMs: 600, timeLeftMs};
     r.issues = validate(r.ns, r.autoExtShifts, roster, r.handoffs);
     r = repairScheduleGaps(r, ctx);
     yield;
+    if (!timeLeftMs()) return null;
     r = repairScheduleCompletion({...r, autoExtShifts: r.autoExtShifts || [], handoffs: r.handoffs || []}, ctx);
     yield;
+    if (!timeLeftMs()) return null;
     r = rebalanceOvertime(r, ctx);
+    if (!timeLeftMs()) return null;
     const q = scheduleQuality(r, roster, cfg, {empTimeOffDays, ptoHoursByEmployee, empPatterns: enrichedPatterns, fairnessHistory});
     const peak = Math.max(...roster.map(e => weeklyEmployeeHours(e, r.ns, r.autoExtShifts, r.handoffs, ptoHoursByEmployee).creditedHours));
     return {gapHours: q[QUALITY.coverage], overtime: q[QUALITY.overtime], peak};
@@ -4457,10 +4482,14 @@ function* staffingInsightsSteps(context) {
   const progress = {done: 0, total: variants.length + 1, limited: false};
   yield {...progress};
   const baseline = yield* plan(accountingRoster);
+  if (!baseline) return {baseline: null, insights: [], ...progress, limited: true, elapsedMs: Date.now() - started};
+  progress.done++;
+  yield {...progress};
   const results = [];
   for (const v of variants) {
-    if (Date.now() - started >= maxMs) { progress.limited = true; break; }
+    if (!timeLeftMs()) { progress.limited = true; break; }
     const r = yield* plan(v.roster);
+    if (!r) { progress.limited = true; break; }
     progress.done++;
     results.push({label: v.label, kind: v.kind, gapDelta: r.gapHours - baseline.gapHours, overtimeDelta: r.overtime - baseline.overtime, peakDelta: r.peak - baseline.peak, ...r});
     yield {...progress};
@@ -4482,7 +4511,7 @@ function repairScheduleCompletion(input, context) {
   const maxNodes=numericBudget(context.repairMaxNodes ?? cfg.repairMaxNodes,2000,10000);
   const maxMs=numericBudget(context.repairSearchMs ?? cfg.repairSearchMs,Infinity,1500);
   const started=Date.now();let nodes=0,limited=false,transactions=0;
-  const stop=()=>{if(nodes>=maxNodes || (!context.ignoreTimeBudget && Date.now()-started>=maxMs)) limited=true;return limited;};
+  const stop=()=>{if(nodes>=maxNodes || context.timeLeftMs?.()===0 || (!context.ignoreTimeBudget && Date.now()-started>=maxMs)) limited=true;return limited;};
   const clone=s=>Object.fromEntries(Object.entries(s).map(([k,a])=>[k,a.map(v=>({...v}))]));
   const positions=(emp,slot)=>[...getAvailPos(slot.day,slot.shiftId),...(SUP_SLOT_DAY(slot.day,slot.shiftId)?["Supervisor"]:[])].filter(p=>(emp.qualifications || []).includes(p)&&canFillPos(emp,p,slot.day));
   const removable=(s,key,a)=>!a.locked && movable.has(a.employeeId) && collectCoverageIntervals(s,result.autoExtShifts,result.handoffs)
@@ -5765,6 +5794,7 @@ function repairScheduleGaps(result, context) {
       const handoffSources = handoffSourcesFor;
 
       for (const gap of gaps) {
+        if (context.timeLeftMs?.() === 0) break;
         const gapKey = cellKey(gap.day, gap.shiftId);
         const currentAsgn = ns[gapKey] || [];
         const assignedIds = new Set(currentAsgn.map(a => a.employeeId));
@@ -5931,6 +5961,7 @@ function repairScheduleGaps(result, context) {
 
       // ── Role gap repair: swap in a qualified employee for a missing role ──
       for (const rg of roleGaps) {
+        if (context.timeLeftMs?.() === 0) break;
         const currentCoverage = analyzeShiftCoverage(rg.day, rg.shiftId, ns, accountingRoster, autoExtShifts, handoffs);
         if (!currentCoverage.missing.includes(rg.role)) continue;
         const rgKey = cellKey(rg.day, rg.shiftId);
@@ -15118,12 +15149,13 @@ function FixSuggestionsPanel({state, hasGaps, disabled, stale, onFind, onInsight
           <td><button type="button" className="ss-btn ss-btn-sm ss-btn-secondary" disabled={disabled || stale} onClick={() => onApply(sg)}>Apply for this week</button></td>
         </tr>)}</tbody></table>
         : <p>No single one-time ask closes a gap this week{r.limited ? " within the search time" : ""}. A gap may need more than one change, a cross-training or a hire: see Staffing insights.</p>)}
-      {r && state.kind === "insights" && <div>
+      {r && state.kind === "insights" && !r.baseline && <p role="status">Time limit reached before the baseline plan finished. Increase the limit or choose No time limit in Settings.</p>}
+      {r && state.kind === "insights" && r.baseline && <div>
         <p>Compared with a quick plan of today's roster ({r.baseline.gapHours}h of gaps, {r.baseline.overtime}h overtime). Estimates for this week only, from a quicker plan than autofill.</p>
         <table style={{width:"100%",textAlign:"left",borderCollapse:"collapse"}}><thead><tr><th>Change</th><th>Gap hours</th><th>Overtime</th><th>Highest week</th></tr></thead>
           <tbody>{r.insights.filter(x => x.gapDelta < 0 || x.overtimeDelta < 0).map(x => <tr key={x.label} style={{borderTop:"1px solid var(--ss-border)"}}>
             <td>{x.label}</td><td>{sign(x.gapDelta)}</td><td>{sign(x.overtimeDelta)}</td><td>{sign(x.peakDelta)}</td></tr>)}</tbody></table>
-        {r.limited && <p>Stopped at the time limit; not every option was tried.</p>}
+        {r.limited && <p role="status">Time limit reached. Compared {r.insights.length} of {r.total - 1} options.</p>}
       </div>}
     </div>
   </details>;
@@ -15165,6 +15197,7 @@ function OptimizerPanel({ progress: p, onPause, onResume, onUseBest, onCancel, w
     : p.status === "stale" ? "Inputs changed — start a new optimization"
     : p.status === "cancelled" ? "Optimization cancelled"
     : p.status === "invalid" ? "Optimizer stopped"
+    : p.stopReason === "time-limit" ? "Schedule search time limit reached"
     : p.stopReason === "user" ? "Stopped — best week applied"
     : p.stopReason === "idle" ? `Finished — no improvement in ${p.idleIterations} rounds`
     : p.stopReason === "iteration-limit" ? `Finished — ${p.maxIterations} rounds completed`
@@ -15178,7 +15211,7 @@ function OptimizerPanel({ progress: p, onPause, onResume, onUseBest, onCancel, w
     <div role="status" style={{padding:14,marginBottom:12,border:"1px solid var(--ss-border)",borderRadius:8,background:"var(--ss-surface)"}}>
       <div style={{display:"flex",justifyContent:"space-between",alignItems:"baseline",gap:12,flexWrap:"wrap"}}>
         <strong style={{fontSize:13}}>{title}</strong>
-        {live && <span style={{fontSize:11,color:"var(--ss-text-dim)",fontVariantNumeric:"tabular-nums"}}>{p.status === "paused" ? "Paused at " : "Running "}{clock(p.elapsedMs)}{p.usesWorker === false ? " · in this tab" : ""}</span>}
+        {live && <span style={{fontSize:11,color:"var(--ss-text-dim)",fontVariantNumeric:"tabular-nums"}}>{p.status === "paused" ? "Paused at " : "Running "}{clock(p.elapsedMs)}{p.timeLimitMs ? " / " + clock(p.timeLimitMs) : ""}{p.usesWorker === false ? " · in this tab" : ""}</span>}
       </div>
       {s && <div style={{display:"flex",gap:28,margin:"10px 0",flexWrap:"wrap"}}>
         {stat("Coverage", s.gaps > 1e-8 ? hrs(s.gaps) + " uncovered" : s.shortfall > 1e-8 ? hrs(s.shortfall) + " short of 40" : "Complete")}
@@ -15343,7 +15376,7 @@ function WeekPreviewModal({ entries, index, onIndex, onClose, onUse, appliedId, 
   );
 }
 
-function ScheduleGrid({ onOpenTestModal }) {
+function ScheduleGrid({ onOpenTestModal, searchLimits }) {
   const rosterState = useRoster();
   const { afExclude, setAfExclude, swingDesig, empPatterns, setEmpPatterns } = rosterState;
   // Which day header is hovered in the desktop grid (index into DAYS, or null).
@@ -15401,7 +15434,7 @@ function ScheduleGrid({ onOpenTestModal }) {
   const autoFillCancelRef = useRef(false);
   const autoFillUseBestRef = useRef(false);
   const completeSearchRef = useRef(null);
-  useEffect(()=>()=>{completeSearchRef.current?.solver.cancel();completeSearchRef.current=null;},[]);
+  useEffect(()=>()=>{completeSearchRef.current?.runner.cancel();completeSearchRef.current=null;},[]);
 
   useEffect(() => {
     const handler = (e) => {
@@ -15987,7 +16020,7 @@ function ScheduleGrid({ onOpenTestModal }) {
       enrichedPatterns: boundaryPatterns(history, weekStart, empPatterns), excludedIds: afExclude || [] };
     const steps = kind === 'asks'
       ? findFixSuggestionsSteps({ ns: schedule, autoExtShifts: extShifts || [], handoffs: handoffs || [], usedPatterns: empPatterns, assignLog: assignLog || {} }, ctx)
-      : staffingInsightsSteps(ctx);
+      : staffingInsightsSteps({...ctx, insightMs: searchLimits.insights * 1000, insightStartedAt: Date.now()});
     const job = { cancelled: false };
     fixJobRef.current = job;
     setFixSearch({ kind, running: true, progress: {} });
@@ -16025,13 +16058,14 @@ function ScheduleGrid({ onOpenTestModal }) {
   // cannot be made) over plain-data inputs. Every week it reports is still a
   // draft: the page re-validates the chosen one here before it can apply, and
   // overtime still goes through approval.
-  const startCompleteSearch = (rosterOverride, fallback, seed) => {
+  const startCompleteSearch = (rosterOverride, fallback, seed, searchStartedAt = Date.now()) => {
     if(isReadOnly || !generationInputsReady || pendingProposal)return;
     completeSearchRef.current?.runner?.cancel();
     const accountingRoster=Array.isArray(rosterOverride)?rosterOverride:employees;
     const baseStamp=overtimeInputRef.current, mode='balanced';
     const prior=new Date(Date.parse(weekStart+'T12:00:00Z')-7*86400000).toISOString().slice(0,10);
     const data=JSON.parse(JSON.stringify({mode,seed:1,deterministic:true,initial:fallback || null,initialLabel:"Autofill's week",accountingRoster,baseline:schedule,
+      ...(searchLimits.schedule ? {timeLimitMs: searchLimits.schedule * 1000, searchStartedAt} : {}),
       previousWeekKnown:!!selectWeekHistory(history || [],prior,false),
       searchInput:{weekStart,employees:accountingRoster,cfg,schedule,extShifts:extShifts || [],handoffs:handoffs || [],trainingBlocks:trainingBlocks || [],timeOffReqs,
         weekAvailability:weekAvailability || null,history:history || [],empPatterns:empPatterns || {},excludedIds:afExclude || [],fairnessHistory}}));
@@ -16043,6 +16077,7 @@ function ScheduleGrid({ onOpenTestModal }) {
           overtime:q[QUALITY.overtime],maxOvertime:d.maxOvertime,overtimeOther:d.overtimeOther,doubles:q[QUALITY.doubles],withoutKnown48hBreak:d.withoutKnown48hBreak,
           quickTurnarounds:d.quickTurnarounds,transitions:q[QUALITY.transitions],preferences:q[QUALITY.preferences],changes:q[QUALITY.changes],warnings:c.warnings || 0}};};
     const progress=(snap,extra={})=>setAutoFillProgress({engine:'optimizer',...(snap || {}),best:undefined,candidates:undefined,
+      timeLimitMs:data.timeLimitMs,
       status:snap?.status==='running'?'searching':(snap?.status || 'searching'),hasBest:!!snap?.best,
       idleIterations:OPTIMIZER_MODES[mode].idleIterations,maxIterations:OPTIMIZER_MODES[mode].maxIterations,...extra});
     const propose=(candidate,snap,extra)=>{
@@ -16067,7 +16102,9 @@ function ScheduleGrid({ onOpenTestModal }) {
         }
       }
       if(fallback){setFoundWeeks(f=>f && {...f,appliedId:null});return propose(fallback,snap,{...extra,applied:'autofill',fallbackErrors:fallback.errors || 0});}
-      progress(snap,{...extra,status:'invalid',reasons:['No week passed the independent schedule validator.']});
+      if (snap?.stopReason === 'time-limit' && !snap.best) {
+        progress(snap,{...extra,reasons:['No week was ready. The current schedule is unchanged.']});
+      } else progress(snap,{...extra,status:'invalid',reasons:['No week passed the independent schedule validator.']});
     };
     const onUpdate=(snap,kind)=>{
       if(completeSearchRef.current!==job){job.runner?.terminate?.();return;}
@@ -16127,7 +16164,9 @@ function ScheduleGrid({ onOpenTestModal }) {
 
   const runAutoFill = useCallback((empOverride) => {
     if(isReadOnly || autoFillRunning || pendingProposal || !generationInputsReady) return;
-    completeSearchRef.current?.solver.cancel();completeSearchRef.current=null;
+    completeSearchRef.current?.runner.cancel();completeSearchRef.current=null;
+    const searchStartedAt = Date.now();
+    const deadline = searchLimits.schedule ? searchStartedAt + searchLimits.schedule * 1000 : Infinity;
     const runBaseStamp = overtimeInputRef.current;
     setFoundWeeks(null); setPreviewWeek(null);
     const allSource = empOverride || employees;
@@ -16370,6 +16409,7 @@ function ScheduleGrid({ onOpenTestModal }) {
     // types, score each by estimated cost, and apply cheapest first. This picks
     // the least-disruptive repair for each gap.
     const repairContext={source,accountingRoster,cfg,empTimeOffDays,ptoHoursByEmployee,enrichedPatterns,validateSchedule,fairnessHistory,
+      timeLeftMs: searchLimits.schedule ? () => Math.max(0, deadline - Date.now()) : undefined,
       ...OPTIMIZER_MODES.balanced.repair,
       searchInput:{weekStart,timeOffReqs:timeOffReqs || [],weekAvailability,history,empPatterns,excludedIds:afExclude || [],trainingBlocks:trainingBlocks || []}};
     // Single-call form of the repair stages (the loop below runs them one tick each).
@@ -16403,11 +16443,13 @@ function ScheduleGrid({ onOpenTestModal }) {
         setAutoFillProgress(null);
         return;
       }
-      if (autoFillUseBestRef.current && best) {
+      const timedOut = Date.now() >= deadline;
+      if (timedOut || (autoFillUseBestRef.current && best)) {
         autoFillUseBestRef.current = false;
-        commit(best);
+        // Only a scored draft has finished the validation and repair stages.
+        if (best) commit(best);
         setAutoFillRunning(false);
-        setAutoFillProgress({attempt:attemptNum,done:true,stopReason:"user",quality:best.quality,searchInfo:best.searchInfo});
+        setAutoFillProgress({attempt:attemptNum,done:true,stopReason:timedOut?"time-limit":"user",quality:best?.quality,searchInfo:best?.searchInfo});
         return;
       }
 
@@ -16417,7 +16459,7 @@ function ScheduleGrid({ onOpenTestModal }) {
         if (!running) { attemptNum++; running = attemptSteps(attemptNum > 1, attemptNum % 2 === 1); }
         // Work in ~40ms slices and hand the page back in between, so it stays
         // responsive and Cancel / Use best now are honoured within a slice.
-        const sliceEnd = Date.now() + 40;
+        const sliceEnd = Math.min(deadline, Date.now() + 40);
         let step;
         do { step = running.next(); } while (!step.done && Date.now() < sliceEnd);
         if (!step.done) { setTimeout(tick, 0); return; }
@@ -16473,7 +16515,7 @@ function ScheduleGrid({ onOpenTestModal }) {
           setTimeout(tick, 0); return;
         }
         if(!proposalIsCurrent({baseStamp:runBaseStamp})){discardStaleProposal();setAutoFillRunning(false);return;}
-        startCompleteSearch(accountingRoster, best, complete ? { supervisorExtensions: q[QUALITY.supervisorExtensions], withoutDayOff: q[QUALITY.noDayOff], overtime: q[QUALITY.overtime] } : undefined);
+        startCompleteSearch(accountingRoster, best, complete ? { supervisorExtensions: q[QUALITY.supervisorExtensions], withoutDayOff: q[QUALITY.noDayOff], overtime: q[QUALITY.overtime] } : undefined, searchStartedAt);
         return;
       }
 
@@ -16481,7 +16523,7 @@ function ScheduleGrid({ onOpenTestModal }) {
     };
 
     setTimeout(tick, 0);
-  }, [employees, setSchedule, setExtShifts, cfg, empTimeOffDays, empPatterns, extShifts, schedule, weekStart, history, timeOffReqs, weekAvailability, handoffs, afExclude, ptoHoursByEmployee, swingDesig, isReadOnly, assignLog, fairnessHistory, trainingBlocks, autoFillRunning, pendingProposal, generationInputsReady]);
+  }, [employees, setSchedule, setExtShifts, cfg, empTimeOffDays, empPatterns, extShifts, schedule, weekStart, history, timeOffReqs, weekAvailability, handoffs, afExclude, ptoHoursByEmployee, swingDesig, isReadOnly, assignLog, fairnessHistory, trainingBlocks, autoFillRunning, pendingProposal, generationInputsReady, searchLimits]);
 
   useEffect(()=>{
     if(pendingAutoFill&&pendingAutoFill.length>0&&generationInputsReady&&!isReadOnly&&!autoFillRunning&&!pendingProposal){
@@ -17533,6 +17575,7 @@ function ScheduleGrid({ onOpenTestModal }) {
       {!isReadOnly && <WeeklyAccountingPanel/>}
       {autoFillProgress?.done && autoFillProgress.engine!=="complete" && autoFillProgress.engine!=="optimizer" && <p style={{fontSize:12,color:"var(--ss-text-dim)"}}>
         Last autofill search: {autoFillProgress.stopReason === "optimal_candidate" ? "a complete week at the lowest possible overtime was found; any overtime still requires approval." :
+          autoFillProgress.stopReason === "time-limit" ? (autoFillProgress.quality ? "time limit reached. The best draft found still requires any applicable overtime approval." : "time limit reached before a draft was ready. The schedule is unchanged.") :
           autoFillProgress.stopReason === "user" ? "stopped by you; the best draft so far was applied." :
           autoFillProgress.stopReason === "complete_candidate" ? "a complete candidate was found; any overtime still requires approval." :
           `stopped after ${autoFillProgress.attempt} attempts ${autoFillProgress.stopReason === "no_improvement" ? "without further improvement" : "at its attempt limit"}. This does not prove the week is impossible.`}
@@ -19698,7 +19741,8 @@ function HelpPanel() {
   );
 }
 
-function SettingsPanel({ themeName, setThemeName, customTheme, setCustomTheme, mobileView, setMobileView, settingsTab: settingsTabProp, setSettingsTab: setSettingsTabProp }) {
+const SEARCH_LIMIT_SECONDS = [0, 10, 30, 60, 120, 180, 300, 600, 900, 1800, 3600];
+function SettingsPanel({ themeName, setThemeName, customTheme, setCustomTheme, mobileView, setMobileView, searchLimits, settingsTab: settingsTabProp, setSettingsTab: setSettingsTabProp }) {
   const { setSettings, ...settings } = useSettings();
   const { employees, setEmployees, empPatterns, setEmpPatterns, setSavedRosters } = useRoster();
   const { schedule, setSchedule, extShifts, setExtShifts, setWeekStart } = useSchedule();
@@ -19824,6 +19868,19 @@ function SettingsPanel({ themeName, setThemeName, customTheme, setCustomTheme, m
 
       {settingsTab==="rules" && (
         <Section title="Schedule search">
+        {[
+          ["schedule", "Schedule time limit", "AutoFill and its optimizer share this limit. Optimize starts a fresh timer when run separately. Paused time is excluded. Searches can finish early."],
+          ["insights", "Staffing Insights time limit", "Includes the baseline plan. When time runs out, only completed comparisons are shown."]
+        ].map(([key, label, desc]) => (
+          <Row key={key} label={label} desc={desc}>
+            <select aria-label={label} style={iS} value={searchLimits[key]}
+              onChange={e => update("searchLimits", {...searchLimits, [key]: Number(e.target.value)})}>
+              {SEARCH_LIMIT_SECONDS.map(s => <option key={s} value={s}>
+                {s === 0 ? "No time limit" : s < 60 ? s + " seconds" : s === 60 ? "1 minute" : s / 60 + " minutes"}
+              </option>)}
+            </select>
+          </Row>
+        ))}
         <Row label="Search focus"
           desc="How AUTOFILL and Optimize rank weeks after overtime. Hard rules, coverage, the 40-hour minimum, days off and total overtime always come first.">
           <div style={{display:"flex",flexDirection:"column",gap:8}}>
@@ -20124,7 +20181,14 @@ function ShiftSchedulerApp() {
   // A click during an in-flight save is not a storage problem: once saving has
   // caught up, the "try again" notice clears instead of blocking publication.
   useEffect(()=>{ if(draftInputsReady && [WEEK_SWITCH_WAIT,DRAFT_CHANGED_WHILE_SAVING].includes(weekSwitchError)) setWeekSwitchError(null); },[draftInputsReady,weekSwitchError]);
-  const cfg = useMemo(() => ({ ...DEFAULT_SETTINGS, ...settings }), [settings]);
+  // Time limits control a run, not the rules used to validate a published week.
+  const {cfg, searchLimits} = useMemo(() => {
+    const {searchLimits: saved, ...cfg} = {...DEFAULT_SETTINGS, ...settings};
+    return {cfg, searchLimits: {
+      schedule: SEARCH_LIMIT_SECONDS.includes(saved?.schedule) ? saved.schedule : 0,
+      insights: SEARCH_LIMIT_SECONDS.includes(saved?.insights) ? saved.insights : 180,
+    }};
+  }, [settings]);
   const storageErrors=[empStorageError,histStorageError,settingsStorageError,timeOffStorageError,weekAvailStorageError,weekStorageError,weekSwitchError].filter(Boolean);
   const publicationStore = usePublicationStore(empLoaded && histLoaded && settLoaded && timeOffLoaded && weekAvailLoaded && weekLoaded && !weekSwitchBusy);
 
@@ -20733,7 +20797,7 @@ function ShiftSchedulerApp() {
                autofill or search, a pending approval and undo history survive. */}
             <div style={{display:activeTab==="schedule"?"flex":"none",gap:0,alignItems:"flex-start"}}>
               <div style={{flex:1,minWidth:0}}>
-                <ScheduleGrid key={weekStart} onOpenTestModal={()=>setShowTestModal(true)}/>
+                <ScheduleGrid key={weekStart} searchLimits={searchLimits} onOpenTestModal={()=>setShowTestModal(true)}/>
               </div>
               <div className="ss-sidebar" hidden={mobileView||!sidebarOpen}>
                 {!mobileView&&sidebarOpen&&(()=>{
@@ -20792,7 +20856,7 @@ function ShiftSchedulerApp() {
             <TimeOffManager/>
           )}
           {activeTab==="settings"&&(
-            <SettingsPanel
+            <SettingsPanel searchLimits={searchLimits}
                 themeName={themeName} setThemeName={setThemeName}
                 customTheme={customTheme} setCustomTheme={setCustomTheme}
                 mobileView={mobileView} setMobileView={setMobileView}

@@ -90,6 +90,40 @@ test('nobody is asked to work through approved leave', () => {
   assert(!out.suggestions.some(s => s.employeeId === 'away' && s.gapKey === cellKey('Monday','first')));
 });
 
+test('Staffing Insights can stop during the baseline or keep just the completed comparisons', () => {
+  const realNow = Date.now;
+  let now = 0;
+  try {
+    Date.now = () => now;
+    const ctx = context([E('guard', ['Guard','Medical'])]);
+    const short = staffingInsightsSteps({...ctx, insightMs: 1000});
+    short.next();
+    now += 1000;
+    const empty = run(short);
+    assert.equal(empty.limited, true);
+    assert.equal(empty.baseline, null);
+    assert.deepEqual(empty.insights, []);
+
+    const partial = staffingInsightsSteps({...ctx, insightMs: 1000});
+    let step;
+    do { step = partial.next(); } while (!step.done && step.value?.done !== 2);
+    assert.equal(step.done, false);
+    now += 1000;
+    const out = run(partial);
+    assert(out.baseline && out.limited);
+    assert.equal(out.insights.length, 1);
+    assert.equal(out.done, 2, 'counts the baseline and one completed comparison');
+
+    const unlimited = staffingInsightsSteps({...ctx, insightMs: 0});
+    unlimited.next();
+    now += 3600000;
+    const all = run(unlimited);
+    assert.equal(all.limited, false);
+    assert.equal(all.done, all.total);
+    assert.equal(all.insights.length, all.total - 1);
+  } finally { Date.now = realNow; }
+});
+
 test('staffing insights name the cross-training that removes a gap', () => {
   // Nobody holds Scale: every shift misses it. Training g1 in Scale removes gap hours.
   const roster = [E('g1', ['Guard','Medical'], {employmentType:'full-time'}), E('g2', ['Guard','Medical'], {employmentType:'full-time'}),

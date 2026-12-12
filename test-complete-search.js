@@ -120,7 +120,7 @@ test('complete-search feasibility agrees with an exhaustive oracle on 24 constra
   const r=solve(input(roster,{targetSlots:days.map(d=>d+'__second')}));assert.equal(r.status==='feasible',expected,'oracle mismatch trial '+trial);assert(['feasible','infeasible'].includes(r.status));
  }
 });
-// The page's optimizer wiring (startCompleteSearch ... cancelCompleteSearch),
+// The page's AutoFill and optimizer wiring,
 // with createOptimizerRunner replaced by a fake whose updates the test emits.
 function uiHarness(overrides={}) {
  const queue=[],events=[],ref={current:null},stamp={current:'base'},cancel={current:false},found={current:null},calls=[];let onUpdate=null,data=null;
@@ -128,13 +128,14 @@ function uiHarness(overrides={}) {
   for(const m of ['start','pause','resume','useBest','cancel','terminate'])r[m]=()=>calls.push(m);return r;};
  const scope={...c,isReadOnly:false,generationInputsReady:true,pendingProposal:null,employees:oneDay(['a','b','c']),weekStart:'2026-09-06',cfg:{},schedule:{},extShifts:[],handoffs:[],trainingBlocks:[],timeOffReqs:[],
   weekAvailability:null,history:[],empPatterns:{},afExclude:[],fairnessHistory:{},optimizerMode:'balanced',ptoHoursByEmployee:{},makeOptimizerWorker:()=>null,
-  completeSearchRef:ref,overtimeInputRef:stamp,autoFillCancelRef:cancel,autoFillRunning:false,
+  completeSearchRef:ref,overtimeInputRef:stamp,autoFillCancelRef:cancel,autoFillRunning:false,searchLimits:{schedule:0},
+  useCallback:fn=>fn,autoFillUseBestRef:{current:false},empTimeOffDays:new Set(),swingDesig:{},assignLog:{},setSchedule:()=>{},setExtShifts:()=>{},
   createOptimizerRunner:fakeRunner,setAutoFillRunning:v=>events.push(['running',v]),setAutoFillProgress:v=>events.push(['progress',v]),
   showAlert:v=>events.push(['alert',v]),validateSchedule:()=>[],proposalIsCurrent:p=>p.baseStamp===stamp.current,discardStaleProposal:()=>events.push(['stale']),
   setPendingProposal:p=>events.push(['pending',p]),commitScheduleProposal:p=>events.push(['commit',p]),setTimeout:f=>queue.push(f),
   liveRulesStamp:'rules',setFoundWeeks:v=>{found.current=typeof v==='function'?v(found.current):v;},setPreviewWeek:()=>{},...overrides};
- const start=html.indexOf('  const startCompleteSearch ='),end=html.indexOf('  const runAutoFill =',start);
- const ui=new Function(...Object.keys(scope),html.slice(start,end)+'return {startCompleteSearch,resumeCompleteSearch,cancelCompleteSearch,applyFoundWeek};')(...Object.values(scope));
+ const start=html.indexOf('  const startCompleteSearch ='),end=html.indexOf('  useEffect(',html.indexOf('  const runAutoFill =',start));
+ const ui=new Function(...Object.keys(scope),html.slice(start,end)+'return {runAutoFill,startCompleteSearch,resumeCompleteSearch,cancelCompleteSearch,applyFoundWeek};')(...Object.values(scope));
  const last=()=>{const v=events.filter(e=>e[0]==='progress').at(-1)?.[1];return typeof v==='function'?v({}):v;};
  return {ui,events,queue,ref,stamp,cancel,found,calls,emit:(snap,kind)=>onUpdate(snap,kind),get data(){return data;},last};
 }
@@ -146,7 +147,7 @@ function handOff(best,complete,attemptNum=10,relaysDone=true) {
  const start=html.indexOf('      if (complete || attemptNum >= MAX_ATTEMPTS || plateauCount >= PLATEAU_LIMIT) {'),end=html.indexOf('\n      setTimeout(tick, 0);\n',start);const calls=[];
  const state={post:null,ticks:0};
  new Function('complete','q','QUALITY','attemptNum','MAX_ATTEMPTS','plateauCount','PLATEAU_LIMIT','proposalIsCurrent','runBaseStamp','startCompleteSearch','accountingRoster','discardStaleProposal','setAutoFillRunning','best','relaysDone','state','setAutoFillProgress','setTimeout','tick',
-  'let post=null;try{'+html.slice(start,end)+'\n}finally{state.post=post;}')(complete,best.quality,c.QUALITY,attemptNum,10,attemptNum>=10?3:0,3,()=>true,'base',(...args)=>calls.push(args),[],()=>assert.fail('stale'),()=>{},best,relaysDone,state,()=>{},()=>{state.ticks++;},()=>{});
+  'const searchStartedAt=123;let post=null;try{'+html.slice(start,end)+'\n}finally{state.post=post;}')(complete,best.quality,c.QUALITY,attemptNum,10,attemptNum>=10?3:0,3,()=>true,'base',(...args)=>calls.push(args),[],()=>assert.fail('stale'),()=>{},best,relaysDone,state,()=>{},()=>{state.ticks++;},()=>{});
  calls.state=state;
  return calls;
 }
@@ -165,6 +166,7 @@ test('a heuristic plateau hands off to complete search without committing the in
 test('a complete autofill week hands off to the search, bounded by its own days off and overtime',()=>{
  const best={ns:{},errors:0,quality:[0,0,0,0,0,2,104,24,0]},calls=handOff(best,true,1);
  assert.equal(calls.length,1);assert.equal(calls[0][1],best);assert.deepEqual(calls[0][2],{supervisorExtensions:0,withoutDayOff:2,overtime:104});
+ assert.equal(calls[0][3],123,'the optimizer inherits the start of AutoFill');
 });
 const fallbackDraft=()=>({ns:{Sunday__second:oneDay(['a','b','c']).map(v=>a(v.id,'Guard',false))},autoExtShifts:[],handoffs:[],usedPatterns:{},errors:1});
 test('fixed excluded overtime is still a reviewable combination when no editable employee wants OT',()=>{
@@ -328,8 +330,51 @@ test('a whole-week search with no available rebuild still consumes the round bud
  assert.equal(r.status,'done');
  assert.equal(r.stopReason,'iteration-limit');
 });
+test('AutoFill timing out before the first scored week leaves the grid unchanged',()=>{
+ let now=1000;
+ const h=uiHarness({searchLimits:{schedule:10},Date:{now:()=>now}});
+ h.ui.runAutoFill();
+ now+=10000;
+ h.queue.shift()();
+ assert.equal(h.last().stopReason,'time-limit');
+ assert.equal(h.last().quality,undefined);
+ assert.equal(h.queue.length,0);
+ assert.equal(h.data,null,'no extra optimizer budget after expiry');
+ assert(!h.events.some(([key])=>key==='commit'||key==='pending'));
+});
+test('the optional schedule limit includes AutoFill, excludes pauses and keeps the best week',()=>{
+ const realNow=Date.now;
+ let now=100000;
+ try {
+  Date.now=()=>now;
+  const v=fullWeek(), initial={ns:v.schedule,autoExtShifts:[],handoffs:[]};
+  const h=uiHarness({searchLimits:{schedule:30},employees:v.employees,cfg:v.cfg});
+  h.ui.startCompleteSearch(undefined,initial,undefined,now-29000);
+  assert.equal(h.data.timeLimitMs,30000);
+  assert.equal(h.data.deterministic,true);
+  const opt=c.createScheduleOptimizer(c.hydrateOptimizerConfig(h.data));
+  opt.pause(); now+=60000; opt.resume();
+  assert.equal(opt.snapshot().elapsedMs,29000);
+  now+=1000;
+  const result=opt.advance();
+  assert.equal(result.status,'done');
+  assert.equal(result.stopReason,'time-limit');
+  assert.equal(result.iterations,0);
+  assert.deepEqual(result.best.week.ns,initial.ns);
+  h.emit(result,'done');
+  assert.equal(h.last().stopReason,'time-limit');
+  assert(h.events.some(([key])=>key==='commit'||key==='pending'));
+  const other=uiHarness({searchLimits:{schedule:30}});
+  other.ui.startCompleteSearch();
+  assert.equal(other.data.searchStartedAt,now,'standalone Optimize starts fresh');
+  other.emit(snap(null,[],{stopReason:'time-limit'}),'done');
+  assert.match(other.last().reasons[0],/unchanged/);
+  assert(!other.events.some(([key])=>key==='commit'||key==='pending'));
+ } finally { Date.now=realNow; }
+});
 test('production optimizer: pause, resume and cancel go to the runner; a cancelled run reports unknown feasibility',()=>{
  const h=uiHarness();h.ui.startCompleteSearch();assert.deepEqual(h.calls,['start']);const job=h.ref.current;
+ assert.equal(h.data.timeLimitMs,undefined,'the default has no wall clock cutoff');
  assert.equal(JSON.stringify(h.data),JSON.stringify(JSON.parse(JSON.stringify(h.data))),'the worker receives plain data only');
  h.cancel.current=true;h.emit(snap(null,[]),'progress');assert.deepEqual(h.calls,['start','pause']);assert.equal(job.paused,true);
  h.ui.resumeCompleteSearch();assert.equal(h.calls.at(-1),'resume');assert.equal(h.ref.current,job);
