@@ -97,6 +97,42 @@ test('overlapping approved partial leave is rechecked at publication time',()=>{
  const s=fixture();s.timeOffReqs=[{id:'p',empId:s.employees[0].id,type:'partial',timeMode:'range',startDate:week,endDate:week,startTime:'09:00',endTime:'10:00',status:'approved'}];
  assert(types(s).includes('availability'));
 });
+test('approved leave blocks the Sunday medic carried in by a Saturday split, without charging the hours twice',()=>{
+ const s=fixture(),id='first-0-2';
+ // The only medic on Sunday first shift works 02:00–14:00 from last week's split.
+ s.schedule.Sunday__first=s.schedule.Sunday__first.filter(a=>a.employeeId!==id);
+ for(const a of s.schedule.Sunday__first) s.employees.find(e=>e.id===a.employeeId).qualifications=[a.position];
+ s.employees.find(e=>e.id===id).splitShiftEligible=true;
+ s.previousWeek.extShifts=[{day:'Saturday',pairId:'split',empAId:'second-1-2',empBId:id}];
+ const carry=c.carryInFromWeek(s.previousWeek);
+ assert.equal(c.normalizedWorkedHours(id,s.schedule,carry),16); // Monday and Tuesday only
+ assert(validatePublication(s).ok);
+ const leave={id:'later',empId:id,type:'partial',timeMode:'range',startDate:week,endDate:week,startTime:'06:00',endTime:'14:00',status:'approved'};
+ s.timeOffReqs=[leave];
+ const check=validatePublication(s);
+ assert.equal(check.ok,false);
+ const issue=check.issues.find(i=>i.type==='availability' && i.employeeId===id);
+ assert.deepEqual([issue.requestId,issue.day,issue.shiftId,issue.start,issue.end],['later','Sunday','first',6,14]);
+ assert.throws(()=>publish(s),/approved leave/);
+ const validate=c.makeWeekValidator({...s,history:[s.previousWeek]});
+ assert(validate(s.schedule,carry,s.employees,[]).some(i=>i.type==='availability' && i.employeeId===id));
+ s.timeOffReqs=[{...leave,startTime:'13:59'}];
+ assert(types(s).includes('availability'));
+ s.timeOffReqs=[{...leave,startTime:'14:00',endTime:'15:00'}];
+ assert(validatePublication(s).ok);
+ s.timeOffReqs=[{...leave,status:'pending'}];
+ assert(validatePublication(s).ok);
+});
+test('only the current week portion of a carried Saturday night is checked for approved leave',()=>{
+ const s=fixture();
+ s.previousWeek.schedule.Saturday__third=[{employeeId:'on-call',position:'Guard'}];
+ const leave={id:'night',empId:'on-call',type:'partial',timeMode:'range',startDate:'2026-09-05',endDate:week,startTime:'23:00',endTime:'00:00',status:'approved'};
+ s.timeOffReqs=[leave];
+ assert(validatePublication(s).ok);
+ s.timeOffReqs=[{...leave,endTime:'01:00'}];
+ const issue=validatePublication(s).issues.find(i=>i.type==='availability');
+ assert.deepEqual([issue?.start,issue?.end],[0,1]);
+});
 test('valid previous-week records and manager confirmation are required',()=>{
  const s=fixture();s.previousWeek=null;assert(types(s).includes('publication_history'));
  assert.throws(()=>createPublicationRecord(fixture(),[],'Manager'),/previous-week/);
@@ -115,6 +151,44 @@ test('overtime preference is not a durable approval, but a named exact-schedule 
  const records=createOvertimeDecisions(s,{'first-0-0':true},'Shamus');
  assert.equal(records[0].creditLimit,48);assert.equal(records[0].workedHours,48);assert.equal(records[0].ptoHours,0);
  assert(validatePublication(s,records).ok);assert(publicationRecordValid(publish(s,records)));
+});
+test('a Friday waiver does not authorize a seventh shift through the call-off finder or publication',()=>{
+ const s=fixture(),id='first-0-0';
+ Object.assign(s.employees.find(e=>e.id===id),{employmentType:'full-time',overtimePref:'preferred',availableDaysOfWeek:null,maxShiftsPerWeek:5});
+ s.cfg.maxOvertimeHours=4;
+ for(const day of ['Wednesday','Thursday','Friday']) s.schedule[cellKey(day,'first')][0].employeeId=id;
+ const exception={locked:true,waiver:{rules:['weekly_shifts','overtime_cap'],note:'Friday coverage'}};
+ Object.assign(s.schedule.Friday__first[0],exception);
+ const approve=()=>createOvertimeDecisions(s,{[id]:true},'Manager');
+ assert(types(s).includes('publication_overtime'));
+ const approved=approve();
+ assert.equal(approved[0].workedHours,48);
+ assert(validatePublication(s,approved).ok);
+ const sat=s.schedule.Saturday__first[0];
+ const candidate=c.buildCallOffList('Saturday','first',sat.employeeId,s.employees,s.schedule,s.cfg).find(x=>x.emp.id===id);
+ assert.equal(candidate.projHrs,56);
+ assert.equal(candidate.eligible,false);
+ sat.employeeId=id;
+ const issues=validatePublication(s,approve()).issues.filter(i=>i.level==='error');
+ assert.deepEqual(issues.map(i=>[i.type,i.amount]),[['weekly_shifts',1],['overtime_cap',4]]);
+ assert.throws(()=>publish(s,approve()),/weekly maximum/);
+ sat.waiver={rules:['overtime_cap'],note:'Saturday hours'};
+ sat.locked=true;
+ assert.deepEqual(types(s,approve()),['weekly_shifts']);
+ sat.waiver.rules.push('weekly_shifts');
+ assert(validatePublication(s,approve()).ok);
+});
+test('a No OT waiver covers only its own hours, including when a shift has a handoff',()=>{
+ const s=overtimeFixture(),e=s.employees.find(e=>e.id==='first-0-0');
+ Object.assign(e,{overtimePref:'blocked',ext12hPref:'day'});
+ const waiver={rules:['no_overtime']};
+ Object.assign(s.schedule.Saturday__first[0],{locked:true,waiver});
+ const check=options=>c.employeePolicyIssues(e,s.schedule,s.cfg,options).map(i=>[i.type,i.amount]);
+ assert.deepEqual(check({}),[]);
+ const handoff={day:'Saturday',employeeId:e.id,position:'Guard',sourceShiftId:'first',targetShiftId:'second',type:'late-stay',hours:4};
+ assert.deepEqual(check({handoffs:[handoff]}),[['no_overtime',4]]);
+ const ext={day:'Saturday',pairId:'day',empAId:e.id,locked:true,waiver};
+ assert.deepEqual(check({extShifts:[ext],creditHourLimits:{[e.id]:48}}),[['overtime_approval_limit',4]]);
 });
 test('No OT cannot be waived through approval records',()=>{
  const s=overtimeFixture();s.employees[0].overtimePref='blocked';

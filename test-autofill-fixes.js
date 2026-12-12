@@ -87,14 +87,33 @@ test('the weekly plan is a 40h block, not the consecutive-day cap', () => {
   assert(/SHIFTS\.forEach\(shift => \{\n\s+const essential = essentialByShift\[shift\.id\] \|\| \[\];[\s\S]{0,400}const globalRestDays = new Map\(\);/.test(step1), 'rest days are staggered per shift');
 });
 
+test('AutoFill starts each run with the same seeds and gives retries different sequences', () => {
+  const start = html.indexOf('    const attempt = (jitter, withProactive = true) => {');
+  const end = html.indexOf('    // ── Commit best result', start);
+  // Inspect the options at the first yield of the actual page's attempt loop.
+  const scope = {...core, source:[], cfg:{}, empTimeOffDays:new Set(), enrichedPatterns:{}, accountingRoster:[],
+    schedule:{}, extShifts:[], handoffs:[], excludeSet:new Set(), ptoHoursByEmployee:{}, preservedSchedule:{}, preservedHandoffs:[],
+    buildAutoFillSteps:function* (...args) { yield args.at(-1).seed; }};
+  const startRun = new Function(...Object.keys(scope), html.slice(start,end)+'return attemptSteps;');
+  const seeds = () => {
+    const attempt = startRun(...Object.values(scope));
+    return [false,true,true].map(retry => attempt(retry,false).next().value);
+  };
+  const first = seeds();
+  assert.deepEqual(first, seeds());
+  assert.equal(new Set(first).size,3);
+  assert.equal(first[0],core.DEFAULT_AUTOFILL_SEED);
+});
+
 test('autofill runs in short slices so the page and Cancel stay responsive, with unchanged results', () => {
   const steps = core.buildAutoFillSteps;
   assert.equal(typeof steps, 'function');
   const roster = ['a','b','c','d','e','f','g','h','i','j','k','l'].map(id => E(id, ['Guard','Scale','Medical']));
   const run = sync => {
-    let seed = 7, clock = 1.7e12; const rnd = Math.random, now = Date.now;
-    Math.random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
-    Date.now = () => Math.floor(clock += 0.05);
+    let clock = 1.7e12; const rnd = Math.random, now = Date.now;
+    Math.random = () => assert.fail('AutoFill used the shared random generator');
+    // A large jump on every read used to cut the synchronous search short.
+    Date.now = () => Math.floor(clock += sync ? 400 : 0.05);
     try { return quiet(() => { if (sync) return core.buildAutoFill(roster, {}, new Set(), {}, [], false, {roster});
       const it = steps(roster, {}, new Set(), {}, [], false, {roster}); let s, yields = 0;
       while (!(s = it.next()).done) yields++; return {...s.value, yields}; }); }
@@ -102,6 +121,8 @@ test('autofill runs in short slices so the page and Cancel stay responsive, with
   };
   const sliced = run(false), whole = run(true);
   assert(sliced.yields >= 20, 'yields during annealing (' + sliced.yields + ')');
+  assert.equal(sliced.searchInfo.nodes, whole.searchInfo.nodes);
+  assert.equal(sliced.searchInfo.termination, whole.searchInfo.termination);
   assert.deepEqual(sliced.schedule, whole.schedule, 'identical result');
   const tick = html.slice(html.indexOf('    const tick = () => {'), html.indexOf('    const tick = () => {') + 2500);
   assert(tick.includes('const sliceEnd = Date.now() + 40;') && tick.includes('if (!step.done) { setTimeout(tick, 0); return; }'));

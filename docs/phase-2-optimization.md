@@ -123,7 +123,7 @@ from the **Optimize** button:
   does not apply.
 - **Whole-week search** (`createCompleteScheduleSearch`) keeps running
   alongside for proofs.
-- **Reproducible runs** (tests, benchmark): seeded, budgets in search nodes.
+- **Reproducible runs** use seeded choices and fixed work budgets. Autofill counts visits and candidate trials during backtracking, proposals during repair, and solver steps for relays. The optimizer evaluates operator cost in nodes. Browser time slices let the page handle input between batches.
 - **Proof status, stated on every result:**
 
   | Status | Meaning |
@@ -136,9 +136,10 @@ from the **Optimize** button:
 
   When some role hours are proven uncoverable (§4), the status adds that the
   week leaves only those hours uncovered, and the panel lists the shortage.
-- **One mode (decision 2026-11-29: always Balanced).** A run stops 60 s after
-  the last better week, or at 4 minutes. Earlier drafts of this branch also
-  offered Fast draft and Deep; they were removed with the mode picker.
+- **Balanced** stops after six rounds without improvement once it holds a
+  complete week, or after 16 rounds in total. Each round counts even when
+  only the whole-week solver can run. Choosing **Use best now** can change
+  the result because it ends the run early.
 - **Web Worker.** The optimizer runs in a Worker built from the page's own core
   script, so the page stays responsive; if a Worker cannot start it runs in
   short slices on the page. Pause, Resume, Cancel, Use best now, stale-input
@@ -458,8 +459,8 @@ at most 8 h per person, so an 8 h cap costs no total overtime).
 - **Runtime on easy rosters.** November 25 stops as soon as its search proves
   autofill's week cannot be beaten on the three searched objectives; Phase II
   keeps improving lower measures until its budget or idle limit, so a synthetic
-  week takes 12–30 s instead of 2–28 s (time to the best week is similar). On
-  the page this is the idle limit (Balanced: 60 s without improvement).
+  week took 12–30 s instead of 2–28 s (time to the best week was similar).
+  The page used a 60-second idle limit at the time of this comparison.
 - **Two multi-week weeks were worse** than November 25 (one left a full-timer
   short at 3,000 nodes where November 25 completed it; one has more overtime).
   At small budgets the outcome depends on which rebuilds run first.

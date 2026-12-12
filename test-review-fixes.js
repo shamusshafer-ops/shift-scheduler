@@ -181,7 +181,7 @@ test('roster edits mark the schedule stale from the app root, so it works from t
 });
 
 test('blocked manual changes leave undo and redo alone', () => {
-  const commit = extract('  const commitAssignmentChange = (updater) => {', '  const commitExtendedChange');
+  const commit = extract('  const commitAssignmentChange =', '  const commitExtendedChange');
   assert(commit.indexOf('pushUndo()') > commit.indexOf('if (failures.length)'), 'undo is recorded only after the rule check');
   for (const fn of ['const removeAsgn', 'const executeCallOffReplacement', 'const executeSwap']) {
     const body = extract('  ' + fn, 'commitAssignmentChange(');

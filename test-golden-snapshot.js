@@ -8,24 +8,21 @@
 //   node test-golden-snapshot.js          compare against the saved snapshot
 //   node test-golden-snapshot.js --write  record a new snapshot
 //
-// Determinism: Math.random is seeded and Date.now is replaced by a clock that
-// advances a fixed step per call, so time-bounded searches stop at the same
-// point on every machine.
+// Replay the original seeded work budget directly, without changing the
+// process clock. The page uses a shorter budget for interactive searches.
 "use strict";
 const fs = require("fs"), path = require("path"), crypto = require("crypto");
 
 const realNow = Date.now;
-let clock = 0;
-const STEP_MS = 0.05;
-Date.now = () => Math.floor(clock += STEP_MS);
-let seedState = 0;
-Math.random = () => {
-  seedState |= 0; seedState = (seedState + 0x6D2B79F5) | 0;
-  let t = Math.imul(seedState ^ (seedState >>> 15), 1 | seedState);
-  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-};
-const reset = seed => { clock = 1_700_000_000_000; seedState = seed >>> 0; };
+// The recorded backtracker checked time on each visit and candidate trial.
+// Recover the number of checks from that clock, including its rounding.
+function recordedSearchChecks(maxMs = 4000) {
+  let clock = 1_700_000_000_000, checks = 0;
+  const tick = () => Math.floor(clock += 0.05);
+  const start = tick();
+  do { checks++; } while (tick() - start < maxMs);
+  return checks;
+}
 
 const core = require("./load-core.js");
 const { SCENARIOS } = require("./test-autofill-harness.js");
@@ -38,7 +35,7 @@ const SNAPSHOT = path.join(__dirname, "fixtures/golden-snapshot.json");
 const clone = v => JSON.parse(JSON.stringify(v));
 const hash = v => crypto.createHash("sha256").update(canonicalJSON(v)).digest("hex").slice(0, 16);
 const quiet = fn => { const l = console.log, w = console.warn; console.log = console.warn = () => {}; try { return fn(); } finally { console.log = l; console.warn = w; } };
-// Timing fields differ run to run even under the fake clock's rounding; drop them.
+// Compare the schedule and work counts independently of elapsed time.
 const stripTiming = v => JSON.parse(JSON.stringify(v ?? null, (k, x) => /elapsed|Ms$|ms$/.test(k) ? undefined : x));
 
 const fx = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures/autofill-real-roster-drafts.json"), "utf8"));
@@ -61,11 +58,10 @@ function withAvailabilityVariants(roster) {
 }
 
 function autofillCase(emps, cfg, timeOff, patterns, seed) {
-  reset(seed);
   return quiet(() => {
     const exts = [];
     for (const ext of deployProactiveExtShifts(emps, cfg, timeOff, [])) exts.push(ext);
-    const r = buildAutoFill(emps, cfg, timeOff, patterns, clone(exts), false, { roster: emps });
+    const r = buildAutoFill(emps, cfg, timeOff, patterns, clone(exts), false, { roster: emps, seed, maxSearchChecks: recordedSearchChecks(cfg.maxSearchMs) });
     const opts = { extShifts: exts, handoffs: [], empTimeOffDays: timeOff, empPatterns: patterns || {} };
     const issues = [...validateCoverage(r.schedule, emps, exts, []), ...validateAssignmentPolicy(r.schedule, emps, cfg, opts)];
     return {
@@ -84,8 +80,8 @@ function repairCases() {
   const draft = d => ({ ...clone(d), usedPatterns: {}, assignLog: {}, issues: [], hourTracker: {} });
   const pick = r => ({ ns: r.ns, autoExtShifts: r.autoExtShifts, handoffs: r.handoffs, info: stripTiming(r.repairInfo) });
   const out = {};
-  reset(7); out["repair/completion"] = quiet(() => pick(repairScheduleCompletion(draft(fx.completionDraft), context())));
-  reset(7); out["repair/gaps"] = quiet(() => {
+  out["repair/completion"] = quiet(() => pick(repairScheduleCompletion(draft(fx.completionDraft), context())));
+  out["repair/gaps"] = quiet(() => {
     const d = draft(fx.gapRepairInput), ctx = context();
     d.issues = ctx.validateSchedule(d.ns, d.autoExtShifts, roster, d.handoffs);
     const r = repairScheduleGaps(d, ctx);

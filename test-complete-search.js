@@ -298,6 +298,36 @@ test('the supervisor stays late only when second shift cannot be completed witho
  const r2=finish(c.createCompleteScheduleSearch({...i,employees:withMedic,optimizeOvertime:true}),60000);
  assert.equal(r2.status,'feasible');assert.equal(r2.optimization.bestSupervisorExtensions,0,'a second-shift Medic is used instead');
 });
+test('Balanced returns the same week and work counts with different clocks and slice lengths',()=>{
+ const v=fullWeek(),h=uiHarness({employees:v.employees,cfg:v.cfg,history:v.history});
+ h.ui.startCompleteSearch(undefined,{ns:v.schedule,autoExtShifts:[],handoffs:[]});
+ assert.equal(h.data.deterministic,true);
+ const run=fast=>{
+  const now=Date.now;let clock=0;
+  Date.now=()=>clock+=fast?0.01:600000;
+  try{
+   const opt=c.createScheduleOptimizer(c.hydrateOptimizerConfig({...h.data,idleIterations:2,maxIterations:3}));
+   let s,ticks=0;
+   do{
+    s=opt.advance({timeSliceMs:fast?150:1});
+    assert(++ticks<5000,'the search must finish even when one clock read takes a whole slice');
+   }while(s.status==='running');
+   assert(s.best.complete);
+   assert(['idle','iteration-limit'].includes(s.stopReason));
+   return {ns:s.best.week.ns,exts:s.best.week.autoExtShifts,handoffs:s.best.week.handoffs,quality:s.best.quality,
+    iterations:s.iterations,nodes:s.regionNodes,whole:s.search.nodes,stop:s.stopReason};
+  }finally{Date.now=now;}
+ };
+ assert.deepEqual(run(true),run(false));
+});
+test('a whole-week search with no available rebuild still consumes the round budget',()=>{
+ const v=fullWeek(),config=c.hydrateOptimizerConfig({searchInput:v,deterministic:true,operators:[],maxIterations:1,
+  budgets:{wholeWeekNodes:1},initial:{ns:v.schedule,autoExtShifts:[],handoffs:[]}});
+ const r=c.createScheduleOptimizer(config).advance({searchSteps:1});
+ assert.equal(r.iterations,0);
+ assert.equal(r.status,'done');
+ assert.equal(r.stopReason,'iteration-limit');
+});
 test('production optimizer: pause, resume and cancel go to the runner; a cancelled run reports unknown feasibility',()=>{
  const h=uiHarness();h.ui.startCompleteSearch();assert.deepEqual(h.calls,['start']);const job=h.ref.current;
  assert.equal(JSON.stringify(h.data),JSON.stringify(JSON.parse(JSON.stringify(h.data))),'the worker receives plain data only');

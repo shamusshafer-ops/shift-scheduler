@@ -198,7 +198,8 @@ test("production cancel clears only the proposal, and undo captures handoffs and
   new Function("setPendingProposal","return () => setPendingProposal(null)")(p=>{pending=p;})();
   assert.equal(pending,null);assert.equal(JSON.stringify(live),before);
   const start=html.indexOf("  const snapNow = () => ("),end=html.indexOf("  const pushUndo",start);
-  const snapshot=new Function("schedule","extShifts","handoffs","empPatterns","assignLog","trainingBlocks",html.slice(start,end)+"return snapNow();")(live,[],[{employeeId:"e"}],{e:{trailingDays:3}},{a:1},[{id:"training"}]);
+  const snapshot=new Function("schedule","extShifts","handoffs","empPatterns","assignLog","trainingBlocks","callOffs",html.slice(start,end)+"return snapNow();")(live,[],[{employeeId:"e"}],{e:{trailingDays:3}},{a:1},[{id:"training"}],{Monday__first:["out"]});
+  assert.deepEqual(snapshot.callOffs,{Monday__first:["out"]});
   assert.deepEqual(snapshot.handoffs,[{employeeId:"e"}]);
   assert.deepEqual(snapshot.trainingBlocks,[{id:"training"}]);
   assert.deepEqual(snapshot.empPatterns,{e:{trailingDays:3}});

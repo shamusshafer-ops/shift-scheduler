@@ -173,23 +173,11 @@ function softMetrics(sched, emps) {
 
 // ── Runner ────────────────────────────────────────────────────────────────
 const origLog = console.log;
-function seedRandom(seed) {
-  // mulberry32 — deterministic runs so before/after comparisons are apples-to-apples
-  let a = seed >>> 0;
-  Math.random = function() {
-    a |= 0; a = (a + 0x6D2B79F5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 function run(scenarioName, quiet = true, seed = 12345) {
-  seedRandom(seed);
   const sc = SCENARIOS[scenarioName]();
   if (quiet) console.log = () => {};
   const t0 = process.hrtime.bigint();
-  const result = buildAutoFill(sc.emps, {}, sc.timeOff, sc.patterns || {}, sc.exts); result.ns = result.schedule;
+  const result = buildAutoFill(sc.emps, {}, sc.timeOff, sc.patterns || {}, sc.exts, false, {seed}); result.ns = result.schedule;
   const ms = Number(process.hrtime.bigint() - t0) / 1e6;
   console.log = origLog;
   const errors = validate(result.ns, sc.emps, sc.timeOff, sc.patterns, sc.exts);

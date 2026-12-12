@@ -307,11 +307,73 @@ body{font-variant-numeric:tabular-nums}
 .ss-modal{background:var(--ss-surface);border:1px solid var(--ss-border);border-radius:12px;padding:28px;max-width:620px;width:100%;box-shadow:0 24px 64px rgba(0,0,0,.55)}
 
 /* ── Schedule grid ──────────────────────────────────────────────────────── */
-.ss-grid-week{display:grid;grid-template-columns:64px repeat(7,1fr);gap:2px;margin-bottom:2px}
+.ss-calendar {
+  overflow-x:auto;background:var(--ss-surface);border:1px solid var(--ss-border);
+  border-radius:11px;box-shadow:var(--ss-shadow);
+}
+.ss-calendar-body{min-width:920px;background:var(--ss-rule)}
+.ss-grid-week{display:grid;grid-template-columns:100px repeat(7,minmax(0,1fr));gap:1px}
+.ss-grid-week+.ss-grid-week{margin-top:1px}
 .ss-grid-week-narrow{display:grid;grid-template-columns:68px repeat(7,1fr);gap:3px;margin-bottom:3px}
-.ss-shift-label{display:flex;flex-direction:column;justify-content:center;padding:12px 10px;border-radius:4px 0 0 4px}
-.ss-cell{border-radius:4px;padding:8px;min-height:105px;display:flex;flex-direction:column;gap:4px;transition:border-color .2s}
-.ss-assignment-chip{display:flex;align-items:center;gap:5px;padding:4px 6px;border-radius:4px;font-size:11px}
+.ss-grid-caption,.ss-day,.ss-day-summary{display:flex;align-items:center;justify-content:center;background:var(--ss-surface-alt)}
+.ss-grid-caption{color:var(--ss-caption);font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase}
+.ss-day{position:relative;gap:8px;min-height:42px;font-size:13px;transition:background .15s}
+.ss-day>span{font-size:12px;font-weight:500;color:var(--ss-caption)}
+.ss-weekend{background:color-mix(in srgb,var(--ss-accent) 6%,var(--ss-surface-alt))}
+.ss-day-actions{position:absolute;inset:0;display:flex;gap:4px;align-items:center;justify-content:center;background:var(--ss-surface-alt)}
+.ss-shift-label {
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;
+  background:var(--ss-surface-alt);box-shadow:inset 3px 0 var(--ss-shift);font-size:13px;
+}
+.ss-shift-label .ss-mono{font-size:11px;letter-spacing:-.02em;color:var(--ss-caption)}
+.ss-cell {
+  min-width:0;min-height:125px;position:relative;overflow:hidden;display:flex;flex-direction:column;
+  gap:4px;padding:5px;border:1px solid transparent;transition:border-color .15s;
+}
+.ss-grid-week:not(.ss-weekdays,.ss-daily){background:var(--ss-surface)}
+.ss-cell+.ss-cell::before {
+  content:"";position:absolute;top:0;bottom:0;left:0;border-left:1px solid var(--ss-rule);pointer-events:none;
+}
+.ss-assignment-chip {
+  --ss-role-bg:color-mix(in srgb,var(--ss-role) 8%,var(--ss-surface));
+  display:grid;position:relative;min-width:0;gap:2px;padding:4px 6px 4px 9px;border-radius:5px;
+  box-shadow:inset 3px 0 var(--ss-role);transition:opacity .15s,background .15s;
+}
+.ss-assignment-chip[draggable=true]:hover{--ss-role-bg:color-mix(in srgb,var(--ss-role) 15%,var(--ss-surface))}
+.ss-person{font-size:12px;font-weight:600;line-height:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ss-assignment-chip:has(.ss-remove) .ss-person{padding-right:16px}
+.ss-duty-detail{display:flex;align-items:center;gap:3px 5px;flex-wrap:wrap;font-size:10px;font-weight:600;line-height:12px}
+.ss-duty-role{color:color-mix(in srgb,var(--ss-role) 77%,var(--ss-text))}
+.ss-hours{margin-left:auto;color:color-mix(in srgb,var(--ss-hour-color) 84%,var(--ss-text))}
+.ss-remove {
+  position:absolute;right:1px;top:1px;display:grid;place-items:center;width:20px;height:20px;
+  cursor:pointer;border:none;border-radius:4px;color:var(--ss-text-muted);background:transparent;
+}
+.ss-remove:hover{background:var(--ss-danger-18);color:var(--ss-danger-readable)}
+.ss-add-duty {
+  margin-top:auto;padding:6px 0;cursor:pointer;font-size:12px;font-weight:600;
+  background:var(--ss-accent-0a);border:1px dashed var(--ss-accent-55);border-radius:5px;color:var(--ss-accent);
+}
+.ss-add-duty:hover{background:var(--ss-accent-18);border-color:var(--ss-accent)}
+.ss-add-duty:only-child{margin:auto 0}
+.ss-pick-option>span:first-child{flex:1;font-size:10px}
+.ss-cell .ss-pick-option{flex-wrap:wrap}
+.ss-cell .ss-pick-option>span:first-child{flex-basis:100%;font-size:11px}
+.ss-cell .ss-pick-option>select{flex-grow:1;min-width:0}
+.ss-full {
+  display:flex;gap:3px;justify-content:center;align-items:center;margin-top:auto;
+  font-size:10px;font-weight:600;color:var(--ss-scale);letter-spacing:.05em;
+}
+.ss-day-summary{padding:6px 3px;border-top:2px solid;justify-content:space-evenly}
+.ss-day-summary>div{display:grid;grid-template-columns:auto auto;align-items:center;gap:2px;font-size:10px;font-weight:600}
+.ss-day-summary>div>span:first-child{grid-column:span 2;text-align:center}
+.ss-day-summary strong{font-size:11px}
+.ss-desktop .ss-publication-state{margin:12px 0;font-size:13px}
+@media (max-width:1240px),(max-height:820px) {
+  .ss-cell{padding:3px;gap:3px}
+  .ss-assignment-chip{padding:3px 5px 3px 7px;gap:0}
+  .ss-day{gap:4px;font-size:12px}
+}
 
 /* ── Dot / swatch ───────────────────────────────────────────────────────── */
 .ss-dot{width:6px;height:6px;border-radius:50%;flex-shrink:0}
@@ -326,6 +388,211 @@ body{font-variant-numeric:tabular-nums}
 /* ── Loading / empty states ─────────────────────────────────────────────── */
 .ss-empty{text-align:center;padding:48px;color:var(--ss-text-dim);font-size:14px}
 .ss-empty-icon{font-size:32px;margin-bottom:12px}
+
+/* Desktop workspace. Keep the user's palette and the mobile controls independent. */
+@media screen {
+  .ss-desktop {
+    --ss-gutter:clamp(16px,1.75vw,34px);
+    --ss-caption:color-mix(in srgb,var(--ss-text-muted) 72%,var(--ss-text));
+    --ss-rule:color-mix(in srgb,var(--ss-border) 76%,var(--ss-surface));
+    --ss-shadow:0 1px 2px rgb(11 28 51 / 5%),0 4px 14px rgb(11 28 51 / 4%);
+    --ss-rail:color-mix(in srgb,#112038 92%,var(--ss-accent));
+    --ss-nav-active:color-mix(in srgb,var(--ss-accent) 54%,#073c86);
+    --ss-heading:color-mix(in srgb,var(--ss-accent) 4%,var(--ss-surface-alt));
+    --ss-good:color-mix(in srgb,var(--ss-scale) 74%,var(--ss-text));
+    --ss-caution:color-mix(in srgb,var(--ss-warning) 68%,var(--ss-text));
+    --ss-critical:color-mix(in srgb,var(--ss-danger) 80%,var(--ss-text));
+    background:var(--ss-bg);
+  }
+
+  /* Keep the navigation separate from the week and its status indicators. */
+  .ss-desktop .ss-topbar {
+    display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+    padding:0 var(--ss-gutter);background:var(--ss-rail);border-bottom:1px solid rgb(255 255 255 / 8%);
+  }
+  .ss-desktop .ss-brand{white-space:nowrap;padding:8px 0;color:#fff;--ss-text-muted:#b8c9df}
+  .ss-desktop .ss-brand img{background:#1a1d27;padding:1px;box-shadow:0 0 0 1px rgb(255 255 255 / 16%)}
+  .ss-desktop .ss-theme{order:1}
+  .ss-desktop .ss-theme>div>div:first-child {
+    --ss-border:rgb(255 255 255 / 20%);--ss-surface-alt:rgb(255 255 255 / 6%);--ss-text-muted:#e3ecf8;
+  }
+  .ss-desktop .ss-theme .ss-btn-icon:hover{--ss-surface-alt:rgb(255 255 255 / 16%);color:white}
+  .ss-desktop .ss-topbar nav{display:flex;align-items:center;gap:4px}
+  .ss-desktop .ss-topbar nav button {
+    display:flex;align-items:center;justify-content:center;gap:7px;padding:0 clamp(9px,1vw,18px);min-height:36px;
+    font-size:13px;font-weight:600;color:#c9d6e7;background:transparent;
+    border:0;border-radius:7px;cursor:pointer;transition:background-color .16s,color .16s;
+  }
+  .ss-desktop .ss-topbar nav button:hover{color:#fff;background:rgb(255 255 255 / 9%)}
+  .ss-desktop .ss-topbar nav button[aria-current] {
+    background:var(--ss-nav-active);color:#fff;box-shadow:inset 0 0 0 1px rgb(255 255 255 / 12%);
+  }
+  .ss-desktop .ss-topbar :is(nav button,.ss-btn-icon):focus-visible{outline:2px solid white;outline-offset:-3px}
+  .ss-desktop .ss-stats {
+    align-items:center;gap:8px 0;flex-wrap:wrap;padding:7px var(--ss-gutter);min-height:44px;
+    background:var(--ss-surface);border-bottom:1px solid var(--ss-border);font-size:13px;
+    box-shadow:0 1px 3px rgb(11 28 51 / 3%);
+  }
+  .ss-desktop .ss-stats>span {
+    padding:1px clamp(8px,1.12vw,20px);border-left:1px solid var(--ss-border);
+    --ss-warning:var(--ss-caution);--ss-text-muted:var(--ss-caption);--ss-danger:var(--ss-critical);
+    --ss-warning-readable:var(--ss-caution);
+  }
+  .ss-desktop .ss-stats>span:first-child{border:none;padding-left:0}
+  .ss-desktop .ss-stats .ss-sidebar-toggle {
+    margin-left:auto;min-height:30px;padding:0 11px;font-size:12px;color:var(--ss-caption);
+  }
+  .ss-desktop .ss-sidebar-toggle[aria-expanded=true]{color:var(--ss-accent);background:var(--ss-accent-12);border-color:var(--ss-accent-55)}
+  .ss-desktop .ss-content{padding:16px var(--ss-gutter) 32px}
+  .ss-desktop .ss-sidebar {
+    flex:none;width:clamp(198px,16vw,258px);margin-left:14px;background:var(--ss-surface);
+    border:1px solid var(--ss-border);border-radius:10px;box-shadow:var(--ss-shadow);
+    --ss-text-muted:var(--ss-caption);--ss-warning:var(--ss-caution);--ss-scale:var(--ss-good);--ss-danger:var(--ss-critical);
+  }
+  .ss-desktop .ss-sidebar>div>div:has(>span):hover{background:var(--ss-surface-alt)}
+  .ss-desktop .ss-start {
+    max-width:560px;padding:44px 24px;margin:9vh auto;text-align:center;font-weight:600;
+    font-size:16px;background:var(--ss-surface);border:1px solid var(--ss-border);
+    border-radius:12px;box-shadow:var(--ss-shadow);
+  }
+  .ss-desktop .ss-start .ss-btn-primary{background:color-mix(in srgb,var(--ss-accent) 74%,#002a64)}
+
+  /* Controls retain their positions as a week is edited. */
+  .ss-desktop .ss-week-context,.ss-desktop .ss-week-toolbar,.ss-desktop .ss-week-picker,.ss-desktop .ss-week-actions {
+    display:flex;align-items:center;flex-wrap:wrap;gap:8px;
+  }
+  .ss-desktop .ss-week-context{column-gap:16px;row-gap:0}
+  .ss-desktop .ss-notices{flex:1 1 460px}
+  .ss-desktop .ss-notices:has(>div){flex-basis:100%}
+  .ss-desktop .ss-notices>button {
+    min-height:32px;flex-wrap:wrap;--ss-warning:var(--ss-caution);--ss-text-muted:var(--ss-caption);
+    --ss-warning-15:color-mix(in srgb,var(--ss-warning) 8%,var(--ss-surface));
+  }
+  .ss-desktop .ss-history{flex:1 1 340px;max-width:460px;--ss-text-dim:var(--ss-caption)}
+  .ss-desktop .ss-history>button,.ss-desktop .ss-history>select{min-height:32px;--ss-surface-alt:var(--ss-surface)}
+  .ss-desktop .ss-week-toolbar{justify-content:space-between;margin:6px 0 14px;gap:12px}
+  .ss-desktop .ss-week-picker>button,.ss-desktop .ss-week-picker>input {
+    height:35px;border:1px solid var(--ss-border);border-radius:7px;background:var(--ss-surface);
+    color:var(--ss-text);font-size:12px;padding:0 9px;
+  }
+  .dark .ss-desktop .ss-week-picker input{color-scheme:dark}
+  .ss-desktop .ss-week-picker>button{width:35px;font:22px/1 Arial,sans-serif;cursor:pointer}
+  .ss-desktop .ss-week-picker>button:enabled:hover{border-color:var(--ss-accent);color:var(--ss-accent)}
+  .ss-desktop .ss-week-picker>button:disabled{opacity:.5;cursor:default}
+  .ss-desktop .ss-week-picker>label{margin-left:12px;font-size:12px;color:var(--ss-caption);font-weight:500}
+  .ss-desktop .ss-week-title{display:grid;gap:2px;text-align:center;min-width:180px}
+  .ss-desktop .ss-week-title strong{font-size:21px;line-height:1.15;letter-spacing:-.03em}
+  .ss-desktop .ss-week-title span{font-size:12px;font-weight:500;color:var(--ss-caption)}
+  .ss-desktop .ss-week-actions>button{min-height:36px}
+  .ss-desktop .ss-week-actions>.ss-btn{font-size:13px;padding:8px 15px;border-radius:7px}
+  .ss-desktop .ss-week-actions>div{flex-wrap:wrap}
+  .ss-desktop .ss-week-actions>.ss-btn-success{background:color-mix(in srgb,var(--ss-scale) 50%,#003933);box-shadow:0 1px 3px rgb(0 55 54 / 16%)}
+  .ss-desktop .ss-week-actions>.ss-btn-secondary{background:var(--ss-surface);color:var(--ss-text)}
+  .ss-desktop .ss-week-actions>.ss-btn-secondary:enabled:hover{background:var(--ss-accent-12);color:var(--ss-accent)}
+  .ss-desktop :is(.ss-week-picker>button,.ss-week-actions>.ss-btn,.ss-sidebar-toggle,.ss-add-duty,.ss-remove,.ss-notices>button,.ss-filters button) {
+    transition:background-color .15s,border-color .15s,color .15s,box-shadow .15s,filter .15s;
+  }
+  .ss-desktop :is(.ss-week-picker>button,.ss-week-actions>.ss-btn,.ss-sidebar-toggle):enabled:hover{box-shadow:0 2px 5px rgb(11 28 51 / 12%)}
+  .ss-desktop .ss-notices>button:hover{box-shadow:inset 3px 0 var(--ss-warning)}
+
+  .light .ss-desktop .ss-daily {
+    --ss-first-ink:color-mix(in srgb,var(--ss-shift-first) 62%,var(--ss-text));
+    --ss-second-ink:color-mix(in srgb,var(--ss-shift-second) 78%,var(--ss-text));
+    --ss-third-ink:color-mix(in srgb,var(--ss-shift-third) 78%,var(--ss-text));
+  }
+  .light .ss-desktop .ss-day-summary {
+    --ss-shift-first:var(--ss-first-ink);--ss-shift-second:var(--ss-second-ink);--ss-shift-third:var(--ss-third-ink);
+  }
+
+  /* Keep the role stripe and every status indicator, with quieter fills. */
+  .ss-desktop .ss-weekdays,.ss-desktop .ss-daily{background:var(--ss-border)}
+  .ss-desktop :is(.ss-grid-caption,.ss-day,.ss-day-summary){background:var(--ss-heading)}
+  .ss-desktop .ss-weekend{background:color-mix(in srgb,var(--ss-accent) 9%,var(--ss-surface-alt))}
+  .ss-desktop .ss-day strong{letter-spacing:-.01em}
+  .ss-desktop .ss-day-actions{background:var(--ss-heading)}
+  .ss-desktop .ss-day-actions>div:hover{box-shadow:0 1px 4px rgb(0 0 0 / 15%)}
+  .ss-desktop .ss-shift-label{box-shadow:inset 3px 0 color-mix(in srgb,var(--ss-shift) 75%,var(--ss-surface))}
+  .ss-desktop .ss-shift-label>svg {
+    width:34px;height:34px;padding:7px;border-radius:11px;
+    background:color-mix(in srgb,var(--ss-shift) 12%,var(--ss-surface-alt));
+  }
+  .ss-desktop .ss-shift-label .ss-mono{font-family:inherit;font-weight:500;line-height:1.4}
+  .ss-desktop .ss-assignment-chip {
+    --ss-role-bg:color-mix(in srgb,var(--ss-role) 5%,var(--ss-surface));
+    --ss-role-line:color-mix(in srgb,var(--ss-role) 85%,var(--ss-surface));
+    border-radius:6px;box-shadow:inset 3px 0 var(--ss-role-line);
+    transition:background-color .14s,box-shadow .14s,opacity .14s;
+  }
+  .ss-desktop .ss-assignment-chip[draggable=true]:hover {
+    --ss-role-bg:color-mix(in srgb,var(--ss-role) 10%,var(--ss-surface));
+    box-shadow:inset 3px 0 var(--ss-role),0 0 0 1px color-mix(in srgb,var(--ss-role) 38%,transparent);
+  }
+  .ss-desktop .ss-person{letter-spacing:-.01em}
+  .ss-desktop .ss-duty-detail{font-size:10.5px;line-height:12px}
+  .ss-desktop .ss-duty-role{color:color-mix(in srgb,var(--ss-role) 68%,var(--ss-text))}
+  .ss-desktop .ss-hours{color:color-mix(in srgb,var(--ss-hour-color) 72%,var(--ss-text))}
+  .ss-desktop .ss-remove:not(:hover,:focus-visible){color:color-mix(in srgb,var(--ss-text-muted) 76%,var(--ss-surface))}
+  .ss-desktop .ss-full{color:var(--ss-good);letter-spacing:.035em}
+  .ss-desktop .ss-day-summary{--ss-scale:var(--ss-good);--ss-danger:var(--ss-critical)}
+  .ss-desktop .ss-day-summary>div>span:first-child{font-weight:700}
+  .ss-desktop .ss-cell{--ss-warning-readable:var(--ss-caution)}
+  .ss-desktop .ss-add-duty{border-radius:6px;background:var(--ss-surface)}
+  .ss-desktop .ss-add-duty:hover{background:var(--ss-accent-12)}
+  @media (min-width:1380px) and (min-height:821px) {
+    .ss-desktop .ss-person{font-size:13px;line-height:16px}
+    .ss-desktop .ss-duty-detail{font-size:11px;line-height:13px}
+    .ss-desktop .ss-assignment-chip{padding-block:3px}
+  }
+  /* Roster, dashboard and form panels share the same contrast and spacing. */
+  .ss-desktop .ss-subpage {
+    --ss-text-dim:var(--ss-caption);
+    --ss-label-size:11px;
+    --ss-description-size:12px;
+  }
+  .ss-desktop .ss-people {
+    --ss-add-label:var(--ss-accent);
+    --ss-search-width:100%;
+    --ss-hours-align:center;
+    --ss-head-space:11px 12px;
+  }
+  .ss-desktop .ss-people-tools{display:flex;gap:0 16px;flex-wrap:wrap}
+  .ss-desktop .ss-people-tools>div:first-child{flex:1 1 320px}
+  .ss-desktop .ss-people-tools>div:has([aria-expanded=true]){flex-basis:100%}
+  .ss-desktop .ss-people-tools>div+div{flex:0 1 360px}
+  .ss-desktop .ss-people-tools>div>button{min-height:40px}
+  .ss-desktop :is(.ss-roster-table,.ss-score,.ss-settings-section,.ss-help article){box-shadow:var(--ss-shadow)}
+  .ss-desktop .ss-roster-table{background:var(--ss-surface);border-radius:9px;overflow:hidden}
+  .ss-desktop .ss-roster-table thead{background:var(--ss-heading)}
+  .ss-desktop .ss-roster-table th{text-transform:uppercase}
+  .ss-desktop .ss-roster-table tbody tr{transition:box-shadow .15s}
+  .ss-desktop .ss-roster-table tbody tr:hover{box-shadow:inset 3px 0 var(--ss-accent)}
+  .ss-desktop .ss-roster-table td:last-child button{min-height:24px}
+  .ss-desktop .ss-score {
+    border:1px solid var(--ss-border);--ss-text-muted:var(--ss-caption);
+    --ss-scale:var(--ss-good);--ss-warning:var(--ss-caution);--ss-danger:var(--ss-critical);
+  }
+  .ss-desktop .ss-score>div:last-child{--ss-label-size:12px}
+  .ss-desktop .ss-settings,.ss-desktop .ss-leave{--ss-form-width:1080px;margin:0 auto;max-width:var(--ss-form-width)}
+  .ss-desktop .ss-filters button{min-height:32px}
+  .ss-desktop .ss-filters button:hover{box-shadow:inset 0 -2px var(--ss-accent-55)}
+  .ss-desktop .ss-subpage :is(input:not([type=checkbox],[type=radio],[type=color]),select,textarea):focus-visible{
+    box-shadow:0 0 0 3px var(--ss-accent-20)
+  }
+  @media (max-height:780px) {
+    .ss-desktop .ss-brand{padding:4px 0}
+    .ss-desktop .ss-stats{padding-block:4px;min-height:38px}
+    .ss-desktop .ss-content{padding-top:8px}
+    .ss-desktop .ss-week-toolbar{margin:0 0 8px}
+    .ss-desktop .ss-day{min-height:34px}
+    .ss-desktop .ss-assignment-chip{padding-block:2px}
+    .ss-desktop .ss-day-summary{padding-block:4px}
+    .ss-desktop .ss-cell{min-height:110px}
+  }
+  @media (max-width:1100px) {
+    .ss-desktop .ss-topbar{gap:0}
+    .ss-desktop .ss-topbar nav{order:2;width:100%;justify-content:center;min-height:42px;flex-wrap:wrap;padding-bottom:5px}
+  }
+}
 
 /* ── Animations ───────────────────────────────────────────────────────── */
 @keyframes ss-search-sweep{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
@@ -1348,8 +1615,8 @@ function employeePolicyIssues(emp, schedule, cfg = {}, options = {}) {
   const ownExts = extShifts.filter(e => !e.carryIn && (e.empAId === emp.id || e.empBId === emp.id));
   const ownCarryIn = extShifts.filter(e => e.carryIn && e.employeeId === emp.id);
   const ownHandoffs = handoffs.filter(h => h.employeeId === emp.id);
-  // Carry-in only anchors cross-week handoffs here; last week's own work enters
-  // the rest checks through the prior-week pattern below.
+  // Carry-in anchors handoffs, but its hours belong to last week. Rest checks
+  // use the prior-week pattern. Approved leave is checked separately below.
   const intervals = collectCoverageIntervals(ownSchedule, [...ownExts, ...ownCarryIn], ownHandoffs).filter(i => i.employeeId === emp.id && !i.carryIn);
   for (const ext of ownExts) {
     for (const half of [0, 1]) if ((half ? ext.empBId : ext.empAId) === emp.id && !canWorkExtHalf(emp, ext.pairId, half) && !waives(ext.waiver, "extended_eligibility"))
@@ -1378,12 +1645,21 @@ function employeePolicyIssues(emp, schedule, cfg = {}, options = {}) {
   for (const message of shiftAvailabilityErrors(emp.shiftAvailability)) add("availability_data", message);
   const conflicts = intervals.flatMap(i => availabilityConflicts(emp, [i], empTimeOffDays)
     .filter(c => !(waives(intervalWaiver(i), "availability") && !c.requestId && STANDING_UNAVAILABILITY.has(c.label))));
+  // Leave approved after last week's schedule was saved can still overlap Sunday.
+  for (const duty of ownCarryIn) {
+    for (const leave of empTimeOffDays?.intervalsByEmployee?.[emp.id] || []) {
+      if (leave.label !== "approved leave") continue;
+      const start = Math.max(0, duty.start, leave.start), end = Math.min(168, duty.end, leave.end);
+      if (start < end) conflicts.push({ ...leave, start, end, carryIn: true });
+    }
+  }
   for (const conflict of conflicts) {
     const dayIndex = Math.floor(conflict.start / 24), day = DAYS[((dayIndex % 7) + 7) % 7];
     const slotDayIndex = Math.floor((conflict.start - 6) / 24);
     const slotDay = DAYS[((slotDayIndex % 7) + 7) % 7];
     const sid = SHIFTS[Math.floor((((conflict.start - 6) % 24) + 24) % 24 / 8)].id;
-    add("availability", `${conflict.label} overlaps work on ${day} ${formatCoverageTime(conflict.start, day)}–${formatCoverageTime(conflict.end, day)}`,
+    const work = conflict.carryIn ? "work carried over from last week" : "work";
+    add("availability", `${conflict.label} overlaps ${work} on ${day} ${formatCoverageTime(conflict.start, day)}–${formatCoverageTime(conflict.end, day)}`,
       conflict.end - conflict.start, {day:slotDay,shiftId:sid,requestId:conflict.requestId,start:conflict.start,end:conflict.end});
   }
   const dutyDays = new Set(), nightDays = new Set();
@@ -1419,10 +1695,15 @@ function employeePolicyIssues(emp, schedule, cfg = {}, options = {}) {
         add("required_shift", `requires ${emp.requiredShift}; no cross-shift authorization (${day} ${s.id})`);
     }
   }
+  // A weekly waiver exempts only the duty carrying it, and only for the named rule.
   const duties = intervals.filter(i => i.source !== "handoff");
-  const anyWaives = rule => intervals.some(i => waives(intervalWaiver(i), rule));
-  if (emp.maxShiftsPerWeek != null && duties.length > emp.maxShiftsPerWeek && !anyWaives("weekly_shifts"))
-    add("weekly_shifts", `${duties.length} duties exceeds weekly maximum ${emp.maxShiftsPerWeek}`, duties.length - emp.maxShiftsPerWeek);
+  if (emp.maxShiftsPerWeek != null && duties.length > emp.maxShiftsPerWeek) {
+    const counted = duties.filter(i => !waives(intervalWaiver(i), "weekly_shifts")).length;
+    if (counted > emp.maxShiftsPerWeek) {
+      const detail = counted === duties.length ? "" : ` (${counted} count after waivers)`;
+      add("weekly_shifts", `${duties.length} duties${detail} exceeds weekly maximum ${emp.maxShiftsPerWeek}`, counted - emp.maxShiftsPerWeek);
+    }
+  }
   const weekendDays = [...dutyDays].filter(d => d >= 0 && d < 7 && (d === 0 || d === 6)).length;
   if (emp.maxWeekendDays != null && weekendDays > emp.maxWeekendDays)
     add("weekend_days", `${weekendDays} weekend days exceeds maximum ${emp.maxWeekendDays}`, weekendDays - emp.maxWeekendDays);
@@ -1464,20 +1745,31 @@ function employeePolicyIssues(emp, schedule, cfg = {}, options = {}) {
     if (idx && b.start - blocks[idx - 1].end < minRest)
       add("short_rest", `${b.start - blocks[idx - 1].end} hours rest before ${DAYS[((Math.floor(b.start / 24) % 7) + 7) % 7]} ${formatCoverageTime(b.start, DAYS[((Math.floor(b.start / 24) % 7) + 7) % 7])}; minimum ${minRest}`, minRest - (b.start - blocks[idx - 1].end), location);
   }
-  // Sum the union of current work; prior-week fatigue history adds no weekly hours.
-  let hours = 0, end = -Infinity;
-  for (const i of [...intervals].sort((a, b) => a.start - b.start)) {
-    hours += Math.max(0, i.end - Math.max(i.start, end)); end = Math.max(end, i.end);
-  }
-  const ot = emp.overtimePref && emp.overtimePref !== "neutral" ? emp.overtimePref : (cfg.defaultOvertimePref || "neutral");
+  // Count the union of current work. Only the rule check excludes waived hours.
+  const workedHours = rule => {
+    let total = 0, end = -Infinity;
+    for (const i of ordered) {
+      if (i.prior || (rule && waives(intervalWaiver(i), rule))) continue;
+      total += Math.max(0, i.end - Math.max(i.start, end));
+      end = Math.max(end, i.end);
+    }
+    return total;
+  };
+  const hours = workedHours();
   // Overtime is hours worked over 40; PTO is only charged up to 40.
   const ptoHours = Math.max(0, options.ptoHoursByEmployee?.[emp.id] || 0);
   const credited = hours + Math.min(ptoHours, Math.max(0, FT_MIN_HOURS - hours));
-  if (ot === "blocked" && hours > FT_MIN_HOURS && !anyWaives("no_overtime"))
-    add("no_overtime", `${hours}h worked exceeds the No OT limit of ${FT_MIN_HOURS}h`, hours - FT_MIN_HOURS);
-  const cap = overtimeCapHours(cfg);
-  if (ot !== "blocked" && cap != null && hours > FT_MIN_HOURS + cap && !anyWaives("overtime_cap"))
-    add("overtime_cap", `${hours}h worked exceeds the site's overtime cap of ${cap}h (${FT_MIN_HOURS + cap}h a week)`, hours - FT_MIN_HOURS - cap);
+  const limit = weeklyHourCeiling(emp, cfg);
+  if (hours > limit) {
+    const blocked = effectiveOvertimePref(emp, cfg) === "blocked";
+    const rule = blocked ? "no_overtime" : "overtime_cap";
+    const counted = workedHours(rule);
+    if (counted > limit) {
+      const detail = counted === hours ? "" : ` (${counted}h count after waivers)`;
+      const reason = blocked ? `No OT limit of ${limit}h` : `site's overtime cap of ${overtimeCapHours(cfg)}h (${limit}h a week)`;
+      add(rule, `${hours}h worked${detail} exceeds the ${reason}`, counted - limit);
+    }
+  }
   if (!carryInOverlapAllowed(cfg)) {
     const carried = collectCoverageIntervals({}, ownCarryIn, []).filter(i => i.carryIn);
     for (const i of intervals) {
@@ -2865,10 +3157,12 @@ function polishSearchWeek(week, context) {
 // every stallStep iterations without a new best week raise all operators one
 // level, so long stalls get the large multi-day rebuilds that move work
 // between several people at once.
-// One mode (management decision 2026-11-29: every run is Balanced): stop 60 s
-// after the last better week, at 4 minutes at most.
+// Balanced uses fixed rounds on the page. Explicitly timed benchmarks keep
+// the old 60-second idle and four-minute overall limits.
 const OPTIMIZER_MODES = {
-  balanced: { label: "Balanced", globalSearch: true, idleMs: 60000, maxMs: 240000, regionNodes: [200, 400, 800, 1600, 3200, 6400], stallStep: 3, polishMs: 150 },
+  balanced: { label: "Balanced", globalSearch: true, idleIterations: 6, maxIterations: 16,
+    repair: { ignoreTimeBudget: true, rebalanceMaxNodes: 400, preferenceMaxNodes: 800 },
+    idleMs: 60000, maxMs: 240000, regionNodes: [200, 400, 800, 1600, 3200, 6400], stallStep: 3, polishMs: 150 },
 };
 const OPTIMIZER_OPERATORS = ["day", "days", "weekend", "shift", "employee", "pattern", "peers", "gap", "shortfall", "pto", "extended", "random"];
 function scheduleKeySet(week) {
@@ -2902,13 +3196,25 @@ function explainRanking(qa, qb, focus = "standard") {
   }
   return { decidedBy: null, better: null, text: "Equal on every ranked measure." };
 }
+// Mulberry32. Each search owns its state, including across browser yields.
+const DEFAULT_AUTOFILL_SEED = 12345;
+function createScheduleRandom(seed) {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6D2B79F5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 function createScheduleOptimizer(config, runtime = {}) {
   const mode = OPTIMIZER_MODES[config.mode] ? config.mode : "balanced";
   const M = { ...OPTIMIZER_MODES[mode], ...(config.budgets || {}) };
   const searchInput = config.searchInput, ctx = config.context;
   const roster = ctx.accountingRoster || searchInput.employees, cfg = ctx.cfg || searchInput.cfg || {};
   const excluded = new Set(searchInput.excludedIds || []);
-  const deterministic = config.deterministic === true;
+  const deterministic = config.deterministic !== false;
   const qOptions = { empTimeOffDays: ctx.empTimeOffDays, ptoHoursByEmployee: ctx.ptoHoursByEmployee || {}, empPatterns: ctx.enrichedPatterns || {},
     fairnessHistory: ctx.fairnessHistory || {}, previousWeekKnown: ctx.previousWeekKnown };
   const baseline = ctx.baseline || null;
@@ -2930,8 +3236,7 @@ function createScheduleOptimizer(config, runtime = {}) {
   }
   const structuralHours = structural && !structural.unwaivable ? structural.hours : 0;
   const leading = q => q[QUALITY.hard] <= 1e-8 && q[QUALITY.body] <= 1e-8 && q[QUALITY.shortfall] <= 1e-8 && q[QUALITY.coverage] <= structuralHours + 1e-8;
-  let seed = (config.seed >>> 0) || 1;
-  const rng = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const rng = createScheduleRandom((config.seed >>> 0) || 1);
   const pick = list => list[Math.floor(rng() * list.length)];
   const clock = () => Date.now();
   const started = clock();
@@ -3001,8 +3306,7 @@ function createScheduleOptimizer(config, runtime = {}) {
     solverSnapshot = solver.snapshot();
   }
   const polishContext = () => ({ ...ctx, source: ctx.source || roster.filter(e => !excluded.has(e.id)),
-    rebalanceSearchMs: deterministic ? 5000 : M.polishMs / 2, preferenceSearchMs: deterministic ? 5000 : M.polishMs / 2,
-    rebalanceMaxNodes: deterministic ? 400 : undefined, preferenceMaxNodes: deterministic ? 800 : undefined, ignoreTimeBudget: deterministic });
+    ...(deterministic ? M.repair : { rebalanceSearchMs: M.polishMs / 2, preferenceSearchMs: M.polishMs / 2, ignoreTimeBudget: false }) });
   const polish = w => { try { return polishSearchWeek(w, polishContext()); } catch (e) { return w; } };
   function harvestSolver() {
     const fresh = solver.foundWeeks(solverFound);
@@ -3167,21 +3471,70 @@ function createScheduleOptimizer(config, runtime = {}) {
     }
     if (!keys.size) return null;
     tabu.add(key); if (tabu.size > 5000) tabu = new Set();
-    const { targets, ...fixed } = destroy(base, keys);
-    fixed.targets = targets;
     const floors = Object.fromEntries(roster.map(e => [e.id, e.employmentType === "full-time"
       ? (e.id === regionFocus ? FT_MIN_HOURS : Math.min(FT_MIN_HOURS, weeklyEmployeeHours(e, base.ns, base.autoExtShifts || [], base.handoffs || [], ctx.ptoHoursByEmployee || {}).creditedHours)) : 0]));
     const q = baseEntry.quality, baseComplete = baseEntry.complete;
-    const search = createCompleteScheduleSearch({ ...searchInput, schedule: fixed.ns, extShifts: fixed.autoExtShifts, handoffs: fixed.handoffs,
-      targetSlots: [...fixed.targets], restrictCandidatesToTargets: true, structuralGaps, hourFloors: floors, optimizeOvertime: true, allowTies: true,
-      ...(baseComplete ? { overtimeBudget: q[QUALITY.overtime], withoutDayOffBudget: q[QUALITY.noDayOff], supervisorExtensionBudget: q[QUALITY.supervisorExtensions] } : {}) },
-      { candidateCache, secondary: w => quality(restoreLocks(w, base)), seedSecondary: baseComplete ? q : null });
+    function rebuild(slots) {
+      const fixed = destroy(base, slots);
+      return createCompleteScheduleSearch({ ...searchInput, schedule: fixed.ns, extShifts: fixed.autoExtShifts, handoffs: fixed.handoffs,
+        targetSlots: [...fixed.targets], restrictCandidatesToTargets: true, structuralGaps, hourFloors: floors, optimizeOvertime: true, allowTies: true,
+        ...(baseComplete ? { overtimeBudget: q[QUALITY.overtime], withoutDayOffBudget: q[QUALITY.noDayOff], supervisorExtensionBudget: q[QUALITY.supervisorExtensions] } : {}) },
+        { candidateCache, secondary: w => quality(restoreLocks(w, base)), seedSecondary: baseComplete ? q : null });
+    }
+    const search = rebuild(keys);
     stats[op].tries++;
-    return { op, keys, base, baseEntry, search, nodes: M.regionNodes[level], startedAt: clock() };
+    // Keep the first extended-shift rebuild on one day, but give it 400 nodes.
+    // Raising the region level itself would reopen a second day.
+    const nodes = op === "extended" && level === 0 && !config.budgets?.regionNodes
+      ? M.regionNodes[1] : M.regionNodes[level];
+    return { op, keys, base, baseEntry, search, rebuild, nodes, used: 0, startedAt: clock() };
+  }
+  // A single open shift may displace someone who also needs 40 hours.
+  // Let two consecutive shifts absorb the transfer, including across midnight.
+  function* linkedShortfall(j) {
+    const short = shortEmployees(j.base);
+    if (short.length !== 1) return;
+    const emp = short[0], days = openDays(emp, j.base);
+    if (days.length !== 1) return;
+    const day = days[0], off = ctx.empTimeOffDays;
+    const starts = SHIFTS.filter(({ id }) => effectiveShiftState(emp, day, id, off) !== "no" &&
+      canWorkShiftOnDay(emp, day, id, off) && !availabilityConflicts(emp, [shiftInterval(day, id)], off).length);
+    if (starts.length !== 1) return;
+    const slots = ALL_SLOTS.map(s => cellKey(s.day, s.shiftId)), anchor = slots.indexOf(cellKey(day, starts[0].id));
+    for (let i = 0; i + 1 < slots.length; i++) {
+      if (i === anchor || i + 1 === anchor || (j.keys.has(slots[i]) && j.keys.has(slots[i + 1]))) continue;
+      yield new Set(i < anchor ? [slots[i], slots[i + 1], slots[anchor]] : [slots[anchor], slots[i], slots[i + 1]]);
+    }
+  }
+  // Advance one batch. Linked attempts share the failed day's remaining
+  // allowance and count as one round, even when a browser slice ends mid-scan.
+  function advanceJob(j, timeSliceMs) {
+    const available = j.nodes - j.used;
+    const limit = j.linked ? Math.min(200, available) : available;
+    // Each search step visits at most one node. Shorten only linked batches
+    // near their limit so a final attempt cannot exceed the shared budget.
+    const r = j.search.advance({ maxSteps: j.linked ? limit - j.visited : 200, timeSliceMs });
+    if (r.status === "searching") {
+      if (r.nodes < limit) { j.visited = r.nodes; return false; }
+      j.search.cancel();
+    }
+    if (j.op === "shortfall" && j.baseEntry === best && !r.solution && r.nodes < available &&
+        (j.linked || r.status === "infeasible")) {
+      j.linked ||= linkedShortfall(j);
+      const next = j.linked.next();
+      if (!next.done) {
+        j.used += r.nodes;
+        j.visited = 0;
+        j.search = j.rebuild(next.value);
+        return false;
+      }
+    }
+    return true;
   }
   function finishJob(j) {
     const snap = j.search.snapshot(), ms = clock() - j.startedAt, s = stats[j.op];
-    s.ms += ms; s.nodes += snap.nodes; regionNodes += snap.nodes; iterations++;
+    const nodes = j.used + snap.nodes;
+    s.ms += ms; s.nodes += nodes; regionNodes += nodes; iterations++;
     let outcome = "rejected", improvedBase = false;
     if (snap.solution) {
       lastEntry = null;
@@ -3195,7 +3548,7 @@ function createScheduleOptimizer(config, runtime = {}) {
     if (outcome === "pooled") s.pooled++;
     // Reward per second spent, smoothed: productive neighborhoods get chosen more.
     // (Reproducible runs measure cost in search nodes, not wall time.)
-    const cost = deterministic ? snap.nodes / 400 : ms / 1000;
+    const cost = deterministic ? nodes / 400 : ms / 1000;
     s.weight = Math.max(0.15, 0.8 * s.weight + 0.2 * (1 + reward / Math.max(0.25, cost)));
     return outcome;
   }
@@ -3229,45 +3582,63 @@ function createScheduleOptimizer(config, runtime = {}) {
         ms: v.ms, nodes: v.nodes, weight: Math.round(v.weight * 100) / 100, level: v.level }])) };
   }
   const solverActive = () => solver && solverSnapshot?.status === "searching";
-  let turn = 0;
+  let turn = 0, round = null, rounds = 0, idleRounds = 0;
+  // A browser slice can pause a round between batches. Only a completed
+  // round can change the turn order or consume the idle/overall allowance.
+  function* fixedRound(searchSteps) {
+    const previous = best;
+    if (solverActive()) {
+      const target = solverSnapshot.nodes + (!best?.complete ? 300 : M.wholeWeekNodes || 60);
+      for (let batch = 0; batch < 400; batch++) {
+        solverSnapshot = solver.advance({ maxSteps: searchSteps, timeSliceMs: Infinity });
+        if (!solverActive() || solverSnapshot.nodes >= target) break;
+        yield;
+      }
+      harvestSolver();
+    }
+    job = startJob();
+    if (job) {
+      while (!advanceJob(job, Infinity)) yield;
+      finishJob(job);
+      job = null;
+    } else if (!solverActive()) {
+      status = "done"; stopReason = "nothing-to-improve"; return;
+    }
+    // Count solver-only rounds too, including an unfilled week with no rebuild.
+    rounds++;
+    idleRounds = best !== previous ? 0 : idleRounds + 1;
+    if (best?.complete && idleRounds >= (config.idleIterations ?? M.idleIterations)) {
+      status = "done"; stopReason = "idle";
+    } else if (rounds >= (config.maxIterations ?? M.maxIterations)) {
+      status = "done"; stopReason = "iteration-limit";
+    }
+  }
   return {
     mode,
-    // Advance for one slice. Wall-clock mode: { timeSliceMs }. Reproducible
-    // mode (config.deterministic): { iterations, searchSteps } per call.
-    advance({ timeSliceMs = 40, iterations: iterBudget = 1, searchSteps = 400 } = {}) {
+    advance({ timeSliceMs, iterations: iterBudget = 1, searchSteps = 400 } = {}) {
       if (status !== "running" || pausedAt != null) return snapshot();
-      const deadline = clock() + Math.max(1, timeSliceMs);
-      let doneIters = 0;
-      const more = () => deterministic ? doneIters < iterBudget : clock() < deadline;
-      while (more() && status === "running") {
-        // While no complete week is held, the whole-week search (which looks
-        // for any complete week first) gets a turn every time and a larger share.
+      const deadline = deterministic && timeSliceMs == null ? Infinity : clock() + Math.max(1, timeSliceMs ?? 40);
+      if (deterministic) {
+        const endRound = rounds + iterBudget;
+        do {
+          round ||= fixedRound(searchSteps);
+          if (round.next().done) round = null;
+        } while (status === "running" && rounds < endRound && clock() < deadline);
+      } else while (clock() < deadline && status === "running") {
         const incomplete = !best?.complete;
         if (solverActive() && (!job || incomplete || turn++ % 3 === 0)) {
-          if (deterministic) {
-            // Reproducible share: a fixed number of whole-week search nodes per
-            // turn (steps alone would starve it: one node takes many steps).
-            const target = (solverSnapshot.nodes || 0) + (incomplete ? 300 : M.wholeWeekNodes || 60);
-            let guard = 0;
-            do { solverSnapshot = solver.advance({ maxSteps: searchSteps, timeSliceMs: 1e9 }); }
-            while (solverSnapshot.status === "searching" && solverSnapshot.nodes < target && ++guard < 400);
-          } else solverSnapshot = solver.advance({ maxSteps: incomplete ? 2000 : 300,
+          solverSnapshot = solver.advance({ maxSteps: incomplete ? 2000 : 300,
             timeSliceMs: Math.max(4, incomplete ? (deadline - clock()) / 2 : Math.min(20, deadline - clock())) });
           harvestSolver();
         }
         if (!job) job = startJob();
-        if (!job) { if (!solverActive()) { status = "done"; stopReason = "nothing-to-improve"; } if (deterministic) doneIters++; continue; }
-        let r;
-        do { r = job.search.advance(deterministic ? { maxSteps: 200, timeSliceMs: 1e9 } : { maxSteps: 200, timeSliceMs: Math.max(4, deadline - clock()) }); }
-        while (r.status === "searching" && r.nodes < job.nodes && (deterministic || clock() < deadline));
-        if (r.status !== "searching" || r.nodes >= job.nodes) { if (r.status === "searching") job.search.cancel(); finishJob(job); job = null; doneIters++; }
-        // Stop rules: idle (no better week for a while, once a complete week is
-        // found; an incomplete best keeps searching), or the mode's cap.
-        const idleFor = deterministic ? iterations - lastBestIteration : elapsed() - lastBestAt;
-        const idle = idleFor >= (deterministic ? (config.idleIterations || 40) * (best?.complete ? 1 : 4) : best?.complete ? M.idleMs : M.maxMs);
-        if (idle) { status = "done"; stopReason = "idle"; }
-        else if (!deterministic && elapsed() >= M.maxMs) { status = "done"; stopReason = "time-limit"; }
-        else if (deterministic && config.maxIterations && iterations >= config.maxIterations) { status = "done"; stopReason = "iteration-limit"; }
+        if (!job) { if (!solverActive()) { status = "done"; stopReason = "nothing-to-improve"; } continue; }
+        let done;
+        do { done = advanceJob(job, Math.max(4, deadline - clock())); }
+        while (!done && clock() < deadline);
+        if (done) { finishJob(job); job = null; }
+        if (elapsed() - lastBestAt >= (best?.complete ? M.idleMs : M.maxMs)) { status = "done"; stopReason = "idle"; }
+        else if (elapsed() >= M.maxMs) { status = "done"; stopReason = "time-limit"; }
       }
       if (status === "done" && solver && solverSnapshot.status === "searching") solverSnapshot = solver.cancel();
       return snapshot();
@@ -3484,7 +3855,7 @@ function buildLockedAutoFill(source,cfg,empTimeOffDays,empPatterns,extShifts,wee
   const validateSchedule=(s,x,e,h)=>[...validateCoverage(s,roster,x,h).filter(i=>i.type!=='overstaffed'),...validateAssignmentPolicy(s,roster,cfg,{extShifts:x,handoffs:h,empTimeOffDays,empPatterns,ptoHoursByEmployee:pto})];
   const input={ns:weeklyOptions.seedSchedule || {},autoExtShifts:extShifts || [],handoffs,usedPatterns:empPatterns || {},assignLog:{}};
   const result=repairScheduleCompletion(input,{source,accountingRoster:roster,cfg,empTimeOffDays,ptoHoursByEmployee:pto,enrichedPatterns:empPatterns,
-    fairnessHistory:weeklyOptions.fairnessHistory,validateSchedule,repairMaxTransactions:128,repairMaxNodes:10000,repairSearchMs:1500});
+    fairnessHistory:weeklyOptions.fairnessHistory,validateSchedule,repairMaxTransactions:128,repairMaxNodes:10000,ignoreTimeBudget:true});
   return {...result,schedule:result.ns,shiftsWorked:{},policyRejected:[],searchInfo:{termination:'locked_draft_repair',...result.repairInfo}};
 }
 
@@ -3786,11 +4157,15 @@ function relayGapPossible(day, shiftId, coverage, roster, cfg, empTimeOffDays) {
 function repairWithRelays(input, context) {
   const {accountingRoster, cfg = {}, empTimeOffDays, ptoHoursByEmployee = {}, enrichedPatterns = {}, fairnessHistory = {}, searchInput} = context;
   // maxGaps lets the page run one neighbourhood per tick; `tried` carries over.
-  const started = Date.now(), maxMs = Number.isFinite(context.relayRepairMs) ? Math.max(0, Math.min(10000, context.relayRepairMs)) : 3000;
-  const perGapMs = Number.isFinite(context.relayGapMs) ? context.relayGapMs : 1500, settleMs = 150;
+  // The old relay slice did up to 400 solver steps per 50 ms. Retain the
+  // same proportions as work limits, including callers with a smaller budget.
+  const started = Date.now();
+  const maxSteps = context.relayMaxSteps ?? 8 * (Number.isFinite(context.relayRepairMs) ? Math.max(0, Math.min(10000, context.relayRepairMs)) : 3000);
+  const perGapSteps = 8 * (Number.isFinite(context.relayGapMs) ? context.relayGapMs : 1500);
   const maxGaps = Number.isFinite(context.relayMaxGaps) ? context.relayMaxGaps : Infinity;
-  const info = {tried: 0, applied: 0, limited: false, done: false};
-  if (!searchInput?.weekStart || !Array.isArray(accountingRoster) || !accountingRoster.length) return {...input, relayInfo: info};
+  const info = {tried: 0, applied: 0, limited: false, done: false, steps: 0};
+  if (!searchInput?.weekStart || !Array.isArray(accountingRoster) || !accountingRoster.length)
+    return {...input, relayInfo: {...info, done: true}};
   const qualityOf = w => scheduleQuality(w, accountingRoster, cfg, {empTimeOffDays, ptoHoursByEmployee, empPatterns: enrichedPatterns, fairnessHistory});
   let best = {...input, autoExtShifts: input.autoExtShifts || [], handoffs: input.handoffs || []}, bestQuality = qualityOf(best);
   const gapsOf = w => ALL_SLOTS.filter(slot => !analyzeShiftCoverage(slot.day, slot.shiftId, w.ns, accountingRoster, w.autoExtShifts, w.handoffs).ok);
@@ -3798,7 +4173,7 @@ function repairWithRelays(input, context) {
   for (let gap; ;) {
     gap = gapsOf(best).find(g => !tried.has(cellKey(g.day, g.shiftId)));
     if (!gap) { info.done = true; break; }
-    if (Date.now() - started >= maxMs || info.tried >= maxGaps) { info.limited = Date.now() - started >= maxMs; break; }
+    if (info.steps >= maxSteps || info.tried >= maxGaps) { info.limited = info.steps >= maxSteps; break; }
     tried.add(cellKey(gap.day, gap.shiftId));
     const gapCoverage = analyzeShiftCoverage(gap.day, gap.shiftId, best.ns, accountingRoster, best.autoExtShifts, best.handoffs);
     if (!relayGapPossible(gap.day, gap.shiftId, gapCoverage, accountingRoster, cfg, empTimeOffDays)) { info.skipped = (info.skipped || 0) + 1; continue; }
@@ -3820,13 +4195,14 @@ function repairWithRelays(input, context) {
     } catch (e) { continue; }
     info.tried++;
     // Stop once a fix has stopped improving: the rebalance stage evens hours later.
-    const gapStarted = Date.now();
-    let result, foundAt = null;
+    const allowance = Math.min(perGapSteps, maxSteps - info.steps);
+    let result, stopAt = allowance;
+    if (allowance <= 0) continue;
     do {
-      result = solver.advance({maxSteps: 400, timeSliceMs: 50});
-      if (result.solution && foundAt == null) foundAt = Date.now();
-    } while (["searching", "optimizing"].includes(result.status) && Date.now() - gapStarted < perGapMs &&
-      Date.now() - started < maxMs && !(foundAt != null && Date.now() - foundAt >= settleMs));
+      result = solver.advance({maxSteps: Math.min(400, stopAt - (result?.steps || 0)), timeSliceMs: Infinity});
+      if (result.solution) stopAt = Math.min(stopAt, result.steps + 1200);
+    } while (result.status === "searching" && result.steps < stopAt);
+    info.steps += result.steps;
     result = solver.cancel?.() || result;
     const w = result.solution;
     if (!w) continue;
@@ -4049,27 +4425,23 @@ function* staffingInsightsSteps(context) {
   const seededRandom = seed => { let x = seed >>> 0; return () => { x = (x * 1664525 + 1013904223) >>> 0; return x / 4294967296; }; };
   function* plan(roster) {
     // Same random sequence for every variant, so differences come from the roster.
-    const realRandom = Math.random, rng = seededRandom(7);
-    Math.random = rng;
-    try {
-      const validate = (s, x, e, h = []) => [...validateCoverage(s, roster, x, h).filter(i => i.type !== "overstaffed"),
-        ...validateAssignmentPolicy(s, roster, cfg, {extShifts: x, handoffs: h, empTimeOffDays, ptoHoursByEmployee, empPatterns: enrichedPatterns})];
-      const steps = buildAutoFillSteps(roster, cfg, empTimeOffDays, enrichedPatterns, [], false, {roster, ptoHoursByEmployee});
-      let step;
-      while (!(step = steps.next()).done) { Math.random = realRandom; yield; Math.random = rng; }
-      let r = {ns: step.value.schedule, autoExtShifts: [], handoffs: [], usedPatterns: step.value.usedPatterns || {}, assignLog: {}, hourTracker: step.value.hourTracker || {}};
-      const ctx = {source: roster, accountingRoster: roster, cfg, empTimeOffDays, ptoHoursByEmployee, enrichedPatterns, fairnessHistory, validateSchedule: validate,
-        repairSearchMs: 600, rebalanceSearchMs: 600};
-      r.issues = validate(r.ns, r.autoExtShifts, roster, r.handoffs);
-      r = repairScheduleGaps(r, ctx);
-      Math.random = realRandom; yield; Math.random = rng;
-      r = repairScheduleCompletion({...r, autoExtShifts: r.autoExtShifts || [], handoffs: r.handoffs || []}, ctx);
-      Math.random = realRandom; yield; Math.random = rng;
-      r = rebalanceOvertime(r, ctx);
-      const q = scheduleQuality(r, roster, cfg, {empTimeOffDays, ptoHoursByEmployee, empPatterns: enrichedPatterns, fairnessHistory});
-      const peak = Math.max(...roster.map(e => weeklyEmployeeHours(e, r.ns, r.autoExtShifts, r.handoffs, ptoHoursByEmployee).creditedHours));
-      return {gapHours: q[QUALITY.coverage], overtime: q[QUALITY.overtime], peak};
-    } finally { Math.random = realRandom; }
+    const validate = (s, x, e, h = []) => [...validateCoverage(s, roster, x, h).filter(i => i.type !== "overstaffed"),
+      ...validateAssignmentPolicy(s, roster, cfg, {extShifts: x, handoffs: h, empTimeOffDays, ptoHoursByEmployee, empPatterns: enrichedPatterns})];
+    const steps = buildAutoFillSteps(roster, cfg, empTimeOffDays, enrichedPatterns, [], false, {roster, ptoHoursByEmployee, rng:seededRandom(7)});
+    let step;
+    while (!(step = steps.next()).done) yield;
+    let r = {ns: step.value.schedule, autoExtShifts: [], handoffs: [], usedPatterns: step.value.usedPatterns || {}, assignLog: {}, hourTracker: step.value.hourTracker || {}};
+    const ctx = {source: roster, accountingRoster: roster, cfg, empTimeOffDays, ptoHoursByEmployee, enrichedPatterns, fairnessHistory, validateSchedule: validate,
+      repairSearchMs: 600, rebalanceSearchMs: 600};
+    r.issues = validate(r.ns, r.autoExtShifts, roster, r.handoffs);
+    r = repairScheduleGaps(r, ctx);
+    yield;
+    r = repairScheduleCompletion({...r, autoExtShifts: r.autoExtShifts || [], handoffs: r.handoffs || []}, ctx);
+    yield;
+    r = rebalanceOvertime(r, ctx);
+    const q = scheduleQuality(r, roster, cfg, {empTimeOffDays, ptoHoursByEmployee, empPatterns: enrichedPatterns, fairnessHistory});
+    const peak = Math.max(...roster.map(e => weeklyEmployeeHours(e, r.ns, r.autoExtShifts, r.handoffs, ptoHoursByEmployee).creditedHours));
+    return {gapHours: q[QUALITY.coverage], overtime: q[QUALITY.overtime], peak};
   }
   const variants = [];
   for (const emp of accountingRoster) {
@@ -4106,7 +4478,9 @@ function repairScheduleCompletion(input, context) {
   const options={extShifts:result.autoExtShifts,handoffs:result.handoffs,empTimeOffDays,ptoHoursByEmployee,empPatterns:enrichedPatterns,creditHourLimits,fairnessHistory:context.fairnessHistory};
   const movable=new Set(source.map(e=>e.id));
   const numericBudget=(value,fallback,cap)=>Number.isFinite(value) ? Math.max(0,Math.min(cap,value)) : fallback;
-  const maxNodes=numericBudget(context.repairMaxNodes ?? cfg.repairMaxNodes,2000,10000),maxMs=numericBudget(context.repairSearchMs ?? cfg.repairSearchMs,600,1500);
+  // AutoFill counts placements. Standalone actions may still request a time limit.
+  const maxNodes=numericBudget(context.repairMaxNodes ?? cfg.repairMaxNodes,2000,10000);
+  const maxMs=numericBudget(context.repairSearchMs ?? cfg.repairSearchMs,Infinity,1500);
   const started=Date.now();let nodes=0,limited=false,transactions=0;
   const stop=()=>{if(nodes>=maxNodes || (!context.ignoreTimeBudget && Date.now()-started>=maxMs)) limited=true;return limited;};
   const clone=s=>Object.fromEntries(Object.entries(s).map(([k,a])=>[k,a.map(v=>({...v}))]));
@@ -4824,6 +5198,7 @@ function weekAvailabilityFor(store, weekStart) {
 const weekAvailabilityField = value => value != null && (typeof value !== "object" || Object.keys(value).length) ? {weekAvailability:value} : {};
 function makeHistoryEntry(input,label=null) {
   return JSON.parse(canonicalJSON({weekStart:input.weekStart,schedule:input.schedule || {},extShifts:withoutCarryIn(input.extShifts),handoffs:input.handoffs || [],
+    callOffs:input.callOffs,
     trainingBlocks:input.trainingBlocks || [],timeOffReqs:input.timeOffReqs || [],employees:input.employees || [],
     ...weekAvailabilityField(input.weekAvailability),
     savedAt:new Date().toISOString(),label,isAutoSave:label===null,status:'draft'}));
@@ -4836,7 +5211,8 @@ function scheduleWeekTransition(live,history,nextWeek) {
   if(!validISODate(nextWeek) || new Date(nextWeek+'T12:00:00Z').getUTCDay()!==0) throw new Error('Select a valid Sunday week start.');
   const saved=upsertHistoryEntry(history,makeHistoryEntry(live));
   const target=selectWeekHistory(saved,nextWeek,false);
-  return {history:saved,...validateWeekDraft(JSON.parse(canonicalJSON({weekStart:nextWeek,schedule:target?.schedule || {},extShifts:target?.extShifts || [],handoffs:target?.handoffs || [],trainingBlocks:target?.trainingBlocks || []})))};
+  return {history:saved,...validateWeekDraft(JSON.parse(canonicalJSON({weekStart:nextWeek,callOffs:target?.callOffs,
+    schedule:target?.schedule || {},extShifts:target?.extShifts || [],handoffs:target?.handoffs || [],trainingBlocks:target?.trainingBlocks || []})))};
 }
 function historyDataIssues(record) {
   const issues=[],bad=msg=>issues.push({level:'error',type:'publication_history',msg:'Previous-week record: '+msg});
@@ -5803,11 +6179,10 @@ const isGuardOnly = (e) => {
 // with hard-block reasons, so the supervisor sees WHY each person is out.
 //
 // Call-priority tiers (lower = call first):
-//   0  FT under 40h after this shift  → they need the hours, zero OT cost
-//   1  PT / on-call                   → no OT exposure
-//   2  FT into OT, OT-willing
-//   3  FT into OT, OT-neutral
-//   4  FT into OT, OT-declined        → last resort, flagged red
+//   0  Full-time at or below 40h after this shift
+//   1  Part-time / on-call at or below 40h
+//   2  Into overtime, prefers OT
+//   3  Into overtime, neutral
 // Within a tier: not-on-preferred-day-off first, then fewest current hours.
 // What a call-off replacement must supply, from actual coverage rather than the
 // stored position label (a dual-qualified employee saved as "Guard" may be the
@@ -5841,9 +6216,8 @@ function callOffPosition(emp, day, neededRoles) {
   return POSITIONS.find(p => can(p)) || null;
 }
 
-// Ranked call-off replacements. Eligibility is the exact rule check used when
-// the change is committed (scheduleChangeIssues on "remove call-off + add
-// replacement"), so anyone listed as eligible can actually be assigned.
+// Ranked call-off replacements. Check the proposed swap against the same
+// scheduling and extended-duty overlap rules as the Assign button.
 function buildCallOffList(day, shiftId, excludeEmpId, employees, schedule, cfg = {}, options = {}) {
   const minRest  = cfg?.minRestHours ?? MIN_REST_HOURS;
   const key      = cellKey(day, shiftId);
@@ -5855,6 +6229,7 @@ function buildCallOffList(day, shiftId, excludeEmpId, employees, schedule, cfg =
   for (const emp of employees) {
     if (emp.id === excludeEmpId || inSlot.has(emp.id)) continue;
     const reasons = [];  // hard blocks — any entry means "do not call"
+    if (options.callOffs?.[key]?.includes(emp.id)) reasons.push("Already called off this shift");
     const flags   = [];  // soft cautions shown as chips — {label, level}
     const position = callOffPosition(emp, day, supervisorSeat ? ["Supervisor"] : neededRoles);
     const missingQuals = requiredRoles.filter(r => !(emp.qualifications || []).includes(r));
@@ -5871,6 +6246,9 @@ function buildCallOffList(day, shiftId, excludeEmpId, employees, schedule, cfg =
         const msg = i.msg.startsWith(prefix) ? i.msg.slice(prefix.length) : i.msg;
         if (!reasons.includes(msg)) reasons.push(msg);
       }
+      // Only this slot changed. A row inside the person's extended duty adds no coverage.
+      if (!reasons.length && extShifts.length && newRowsInsideOwnExtended(schedule, { [key]: after[key] }, extShifts, cfg).length)
+        reasons.push("Already covers part or all of this shift through another duty");
       const still = analyzeShiftCoverage(day, shiftId, after, employees, extShifts, handoffs).missing;
       const uncovered = requiredRoles.filter(r => still.includes(r));
       if (uncovered.length && !missingQuals.length) reasons.push("Would leave the shift without " + uncovered.join(", "));
@@ -5879,10 +6257,8 @@ function buildCallOffList(day, shiftId, excludeEmpId, employees, schedule, cfg =
     const hrs      = weeklyEmployeeHours(emp, schedule, extShifts, handoffs, pto).creditedHours;
     const projHrs  = position ? weeklyEmployeeHours(emp, after, extShifts, handoffs, pto).creditedHours : hrs + SHIFT_HOURS;
     const isFT     = emp.employmentType === "full-time";
-    const otRaw    = emp.overtimePref && emp.overtimePref !== "neutral"
-                       ? emp.overtimePref : (cfg?.defaultOvertimePref || "neutral");
-    const otPref   = isFT ? otRaw : "neutral";
-    const wouldOT  = isFT && projHrs > FT_MIN_HOURS;
+    const otPref   = effectiveOvertimePref(emp, cfg);
+    const wouldOT  = projHrs > FT_MIN_HOURS;
     const prefOff  = (emp.preferredDaysOff || []).includes(day);
     const gap      = calcRestGap(emp.id, schedule, day, shiftId, extShifts);
 
@@ -5901,8 +6277,7 @@ function buildCallOffList(day, shiftId, excludeEmpId, employees, schedule, cfg =
     const eligible = reasons.length === 0;
     let tier;
     if (!eligible)                             tier = 99;
-    else if (isFT && projHrs <= FT_MIN_HOURS)  tier = 0;
-    else if (!isFT)                            tier = 1;
+    else if (!wouldOT)                         tier = isFT ? 0 : 1;
     else if (otPref === "preferred")           tier = 2;
     else                                       tier = 3;
 
@@ -5966,11 +6341,12 @@ function buildAutoFill(...args) {
   do { step = steps.next(); } while (!step.done);
   return step.value;
 }
-// Resumable autofill: yields (no value) every few hundred annealing iterations
+// Resumable autofill: yields during backtracking and annealing
 // so a caller can hand control back to the browser between slices.
 function* buildAutoFillSteps(sourceEmps, cfg, empTimeOffDays, empPatterns, extShiftsArg, jitter = false, weeklyOptions = {}) {
   if(hasDutyLocks(weeklyOptions.seedSchedule || {},extShiftsArg || [],weeklyOptions.seedHandoffs || []))
     return buildLockedAutoFill(sourceEmps,cfg,empTimeOffDays,empPatterns,extShiftsArg,weeklyOptions);
+  const rng = weeklyOptions.rng ?? createScheduleRandom(weeklyOptions.seed ?? DEFAULT_AUTOFILL_SEED);
   let searchInfo = {termination:"not_started",nodes:0,elapsedMs:0};
   const ptoHoursByEmployee = weeklyOptions.ptoHoursByEmployee || {};
   const workTarget = emp => Math.max(0, FT_MIN_HOURS - (ptoHoursByEmployee[typeof emp === "object" ? emp.id : emp] || 0));
@@ -6968,11 +7344,14 @@ function* buildAutoFillSteps(sourceEmps, cfg, empTimeOffDays, empPatterns, extSh
     let nodesExplored = 0;
     const limit = (value,fallback,cap) => Number.isFinite(value) ? Math.max(0,Math.min(cap,value)) : fallback;
     const MAX_NODES = limit(cfg?.maxSearchNodes,500000,500000);
-    const MAX_SEARCH_MS = limit(cfg?.maxSearchMs,4000,4000);
+    // Count both recursive visits and candidate trials. A rejected trial can
+    // cost work without opening a new node. Keep legacy smaller limits and 0.
+    const MAX_CHECKS = limit(weeklyOptions.maxSearchChecks, limit(cfg?.maxSearchMs,4000,4000), 1000000);
+    let checks = 0;
     const btSearchStart = Date.now();
     let searchLimited = false;
     const budgetExceeded = () => {
-      if (nodesExplored >= MAX_NODES || Date.now()-btSearchStart >= MAX_SEARCH_MS) searchLimited = true;
+      if (nodesExplored >= MAX_NODES || ++checks >= MAX_CHECKS) searchLimited = true;
       return searchLimited;
     };
     let bestPartial = null, bestPartialCount = -1, bestPartialQuality = null;
@@ -6988,8 +7367,9 @@ function* buildAutoFillSteps(sourceEmps, cfg, empTimeOffDays, empPatterns, extSh
       bestPartial={schedule:JSON.parse(JSON.stringify(state.schedule))};
     };
 
-    const btBacktrack = (state, depth) => {
+    function* btBacktrack(state, depth) {
       nodesExplored++;
+      if (nodesExplored % 8 === 0) yield;
       if (budgetExceeded()) return null;
 
       const slotIdx = btSelectNextSlot(state);
@@ -7019,7 +7399,7 @@ function* buildAutoFillSteps(sourceEmps, cfg, empTimeOffDays, empPatterns, extSh
         state.propagate(slotIdx);
 
         if (state.isFeasible()) {
-          const result = btBacktrack(state, depth + 1);
+          const result = yield* btBacktrack(state, depth + 1);
           if (result) return result;
         } else {
           snapshotIfBest(state);
@@ -7028,7 +7408,7 @@ function* buildAutoFillSteps(sourceEmps, cfg, empTimeOffDays, empPatterns, extSh
         state.undoTo(mark);
       }
       return null;
-    };
+    }
 
     // ── Improvement 5: Feasibility pre-check ───────────────────────────────
     let impossibleCount = 0;
@@ -7120,7 +7500,7 @@ function* buildAutoFillSteps(sourceEmps, cfg, empTimeOffDays, empPatterns, extSh
       }
     }
     snapshotIfBest(initialState);
-    const btResult = btBacktrack(initialState, 0);
+    const btResult = yield* btBacktrack(initialState, 0);
     const btElapsed = Date.now() - btSearchStart;
     searchInfo={termination:searchLimited ? "limit_reached" : btResult && !initialState.partialMode ? "candidate_found" : "incomplete",
       nodes:nodesExplored,elapsedMs:btElapsed,partialMode:!!initialState.partialMode};
@@ -7286,8 +7666,8 @@ function* buildAutoFillSteps(sourceEmps, cfg, empTimeOffDays, empPatterns, extSh
       const keyI = cellKey(si.day, si.shiftId), keyJ = cellKey(sj.day, sj.shiftId);
       const asgnI = sched[keyI] || [], asgnJ = sched[keyJ] || [];
       if (!asgnI.length || !asgnJ.length) return null;
-      const aiIdx = Math.floor(Math.random() * asgnI.length);
-      const ajIdx = Math.floor(Math.random() * asgnJ.length);
+      const aiIdx = Math.floor(rng() * asgnI.length);
+      const ajIdx = Math.floor(rng() * asgnJ.length);
       const eA = asgnI[aiIdx], eB = asgnJ[ajIdx];
       if (!eA || !eB) return null;
       if (eA.employeeId === eB.employeeId) return null;
@@ -7317,9 +7697,9 @@ function* buildAutoFillSteps(sourceEmps, cfg, empTimeOffDays, empPatterns, extSh
       const kK = cellKey(bk.day, bk.shiftId);
       const aI = sched[kI] || [], aJ = sched[kJ] || [], aK = sched[kK] || [];
       if (!aI.length || !aJ.length || !aK.length) return null;
-      const rI = Math.floor(Math.random() * aI.length);
-      const rJ = Math.floor(Math.random() * aJ.length);
-      const rK = Math.floor(Math.random() * aK.length);
+      const rI = Math.floor(rng() * aI.length);
+      const rJ = Math.floor(rng() * aJ.length);
+      const rK = Math.floor(rng() * aK.length);
       const eI = aI[rI], eJ = aJ[rJ], eK = aK[rK];
       if (!eI || !eJ || !eK) return null;
       if (eI.position === "Supervisor" || eJ.position === "Supervisor" || eK.position === "Supervisor") return null;
@@ -7357,19 +7737,19 @@ function* buildAutoFillSteps(sourceEmps, cfg, empTimeOffDays, empPatterns, extSh
     const tryLNS = (sched) => {
       const work = { ...sched };
       let targetSlots = [];
-      const strategy = Math.random();
+      const strategy = rng();
 
       if (strategy < 0.4) {
         // Day-based: 2 random days × 3 shifts = 6 slots
-        const d1 = Math.floor(Math.random() * DAYS.length);
-        let d2 = Math.floor(Math.random() * DAYS.length);
+        const d1 = Math.floor(rng() * DAYS.length);
+        let d2 = Math.floor(rng() * DAYS.length);
         if (d1 === d2) d2 = (d2 + 1) % DAYS.length;
         for (const d of [DAYS[d1], DAYS[d2]]) {
           for (const s of SHIFTS) targetSlots.push({ day: d, shiftId: s.id });
         }
       } else if (strategy < 0.7) {
         // Shift-based: 1 random shift × all 7 days = 7 slots
-        const s = SHIFTS[Math.floor(Math.random() * SHIFTS.length)];
+        const s = SHIFTS[Math.floor(rng() * SHIFTS.length)];
         for (const d of DAYS) targetSlots.push({ day: d, shiftId: s.id });
       } else {
         // Employee-based: all slots where a random employee is assigned
@@ -7377,7 +7757,7 @@ function* buildAutoFillSteps(sourceEmps, cfg, empTimeOffDays, empPatterns, extSh
           (work[cellKey(sl.day, sl.shiftId)] || []).map(a => a.employeeId)
         ))];
         if (!empIds.length) return null;
-        const targetEmpId = empIds[Math.floor(Math.random() * empIds.length)];
+        const targetEmpId = empIds[Math.floor(rng() * empIds.length)];
         for (const sl of btSlots) {
           if ((work[cellKey(sl.day, sl.shiftId)] || []).some(a => a.employeeId === targetEmpId)) {
             targetSlots.push(sl);
@@ -7396,7 +7776,7 @@ function* buildAutoFillSteps(sourceEmps, cfg, empTimeOffDays, empPatterns, extSh
         }
         // Add up to 2 extra adjacent slots
         for (let i = 0; i < Math.min(2, extraSlots.length); i++) {
-          targetSlots.push(extraSlots[Math.floor(Math.random() * extraSlots.length)]);
+          targetSlots.push(extraSlots[Math.floor(rng() * extraSlots.length)]);
         }
       }
 
@@ -7426,7 +7806,7 @@ function* buildAutoFillSteps(sourceEmps, cfg, empTimeOffDays, empPatterns, extSh
 
       // Shuffle displaced employees so we don't always fill in same order
       for (let i = displaced.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
+        const j = Math.floor(rng() * (i + 1));
         [displaced[i], displaced[j]] = [displaced[j], displaced[i]];
       }
 
@@ -7523,15 +7903,15 @@ function* buildAutoFillSteps(sourceEmps, cfg, empTimeOffDays, empPatterns, extSh
       let wasLNS = false;
       if (iter < SA_ITERATIONS / 2) {
         // First half: original 70/30 split — PRNG sequence identical to pre-LNS
-        if (Math.random() < 0.7) {
-          const iI = Math.floor(Math.random() * btSlots.length);
-          let iJ = Math.floor(Math.random() * btSlots.length);
+        if (rng() < 0.7) {
+          const iI = Math.floor(rng() * btSlots.length);
+          let iJ = Math.floor(rng() * btSlots.length);
           if (iI === iJ) iJ = (iJ + 1) % btSlots.length;
           candidate = tryPairSwap(current, iI, iJ);
         } else {
-          const iI = Math.floor(Math.random() * btSlots.length);
-          let iJ = Math.floor(Math.random() * btSlots.length);
-          let iK = Math.floor(Math.random() * btSlots.length);
+          const iI = Math.floor(rng() * btSlots.length);
+          let iJ = Math.floor(rng() * btSlots.length);
+          let iK = Math.floor(rng() * btSlots.length);
           if (iI === iJ) iJ = (iJ + 1) % btSlots.length;
           if (iK === iI || iK === iJ) iK = (iK + 2) % btSlots.length;
           if (iI === iJ || iJ === iK || iI === iK) { T *= coolingRate; continue; }
@@ -7539,19 +7919,19 @@ function* buildAutoFillSteps(sourceEmps, cfg, empTimeOffDays, empPatterns, extSh
         }
       } else {
         // Second half: C3 LNS at ~5%, pair-swap ~66%, 3-chain ~29%
-        const r = Math.random();
+        const r = rng();
         if (r < 0.05) {
           candidate = tryLNS(current);
           wasLNS = true;
         } else if (r < 0.71) {
-          const iI = Math.floor(Math.random() * btSlots.length);
-          let iJ = Math.floor(Math.random() * btSlots.length);
+          const iI = Math.floor(rng() * btSlots.length);
+          let iJ = Math.floor(rng() * btSlots.length);
           if (iI === iJ) iJ = (iJ + 1) % btSlots.length;
           candidate = tryPairSwap(current, iI, iJ);
         } else {
-          const iI = Math.floor(Math.random() * btSlots.length);
-          let iJ = Math.floor(Math.random() * btSlots.length);
-          let iK = Math.floor(Math.random() * btSlots.length);
+          const iI = Math.floor(rng() * btSlots.length);
+          let iJ = Math.floor(rng() * btSlots.length);
+          let iK = Math.floor(rng() * btSlots.length);
           if (iI === iJ) iJ = (iJ + 1) % btSlots.length;
           if (iK === iI || iK === iJ) iK = (iK + 2) % btSlots.length;
           if (iI === iJ || iJ === iK || iI === iK) { T *= coolingRate; continue; }
@@ -7565,7 +7945,7 @@ function* buildAutoFillSteps(sourceEmps, cfg, empTimeOffDays, empPatterns, extSh
       const hardDelta = newSc[0] - curScore[0];
       const softDelta = newSc[1] - curScore[1];
       const accept = hardDelta < 0                                        // hard improved → always accept
-        || (hardDelta === 0 && (softDelta <= 0 || Math.random() < Math.exp(-softDelta / T))); // same hard → SA on soft
+        || (hardDelta === 0 && (softDelta <= 0 || rng() < Math.exp(-softDelta / T))); // same hard → SA on soft
       if (accept) {
         current = candidate;
         curScore = newSc;
@@ -12271,19 +12651,20 @@ function EmployeeManager({ onOpenTestModal }) {
   );
 
   return (
-    <div>
+    <div className="ss-subpage ss-people">
       {errors.length>0&&<div style={{background:"var(--ss-danger-dim)",border:"1px solid var(--ss-danger)",borderRadius:6,
         padding:"10px 16px",marginBottom:16,fontSize:13,color:"var(--ss-danger-readable)"}}>{errors[0]}</div>}
 
       {}
+      <div className="ss-people-tools">
       <div style={{marginBottom:16}}>
-        <button onClick={()=>{setShowAddForm(o=>!o); if(showAddForm) setNewForm(EMPTY_NEW);}}
+        <button aria-expanded={showAddForm} onClick={()=>{setShowAddForm(o=>!o); if(showAddForm) setNewForm(EMPTY_NEW);}}
           style={{display:"flex",alignItems:"center",gap:8,padding:"7px 16px",
             background:showAddForm?"var(--ss-accent-22)":"var(--ss-surface-alt)",
             border:"1px solid "+(showAddForm?"var(--ss-accent)":"var(--ss-border)"),
             borderRadius:showAddForm?"6px 6px 0 0":6,
             cursor:"pointer",fontFamily:"inherit",fontSize:12,fontWeight:700,
-            color:showAddForm?"var(--ss-accent)":"var(--ss-text-dim)",
+            color:showAddForm?"var(--ss-accent)":"var(--ss-add-label,var(--ss-text-dim))",
             transition:"all .15s",width:"100%",justifyContent:"flex-start"}}>
           <span style={{fontSize:14}}>{showAddForm?"−":"+"}</span>
           <span>Add Employee</span>
@@ -12340,8 +12721,9 @@ function EmployeeManager({ onOpenTestModal }) {
       {employees.length>0&&<div style={{marginBottom:16}}>
         <input value={search} onChange={e=>setSearch(e.target.value)}
           placeholder="Search by name or position..."
-          style={{...iS,width:"100%",maxWidth:360,boxSizing:"border-box"}}/>
+          style={{...iS,width:"100%",maxWidth:"var(--ss-search-width,360px)",boxSizing:"border-box"}}/>
       </div>}
+      </div>
 
       {filtered.length===0&&employees.length===0 ? (
         <div style={{textAlign:"center",padding:48,color:"var(--ss-text-dim)",fontSize:14}}>
@@ -12350,11 +12732,11 @@ function EmployeeManager({ onOpenTestModal }) {
       ) : filtered.length===0 ? (
         <div style={{textAlign:"center",padding:32,color:"var(--ss-text-dim)",fontSize:13}}>No matches found.</div>
       ) : (
-        <table style={{width:"100%",borderCollapse:"collapse"}}>
+        <table className="ss-roster-table" style={{width:"100%",borderCollapse:"collapse"}}>
           <thead>
             <tr style={{borderBottom:"2px solid var(--ss-border)"}}>
               {["Name","Type","Shift","Quals","Days Off","Work + PTO",""].map(h=>(
-                <th key={h} style={{padding:"6px 14px",textAlign:"left",fontSize:10,
+                <th key={h} style={{padding:"var(--ss-head-space,6px 14px)",textAlign:h==="Work + PTO"?"var(--ss-hours-align,left)":"left",fontSize:"var(--ss-label-size,10px)",
                   fontWeight:700,color:"var(--ss-text-dim)",letterSpacing:".06em",whiteSpace:"nowrap"}}>{h}</th>
               ))}
             </tr>
@@ -12450,13 +12832,13 @@ function EmployeeManager({ onOpenTestModal }) {
                 onMouseLeave={e=>e.currentTarget.style.background=fatigueIssues.length?"var(--ss-fatigue-08)":isUnder?"var(--ss-danger-06)":"var(--ss-surface)"}>
                 <td style={{padding:"9px 14px",maxWidth:200}}>
                   <div style={{fontWeight:600,fontSize:13,whiteSpace:"nowrap"}}>{emp.name}</div>
-                  {fatigueIssues.length>0&&<div style={{fontSize:9,color:"var(--ss-fatigue)"}}>⚠ {fatigueIssues.length} fatigue</div>}
-                  {isUnder&&<div style={{fontSize:9,color:"var(--ss-danger)"}}>⚠ {hours}h / {ftTarget}h</div>}
-                  {emp.notes&&<div style={{fontSize:9,color:"var(--ss-text-dim)",fontStyle:"italic",
+                  {fatigueIssues.length>0&&<div style={{fontSize:"var(--ss-label-size,9px)",color:"var(--ss-fatigue)"}}>⚠ {fatigueIssues.length} fatigue</div>}
+                  {isUnder&&<div style={{fontSize:"var(--ss-label-size,9px)",color:"var(--ss-danger)"}}>⚠ {hours}h / {ftTarget}h</div>}
+                  {emp.notes&&<div style={{fontSize:"var(--ss-label-size,9px)",color:"var(--ss-text-dim)",fontStyle:"italic",
                     overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",maxWidth:180}} title={emp.notes}>📝 {emp.notes}</div>}
                 </td>
                 <td style={{padding:"9px 10px",whiteSpace:"nowrap"}}>
-                  <span style={{fontSize:10,fontWeight:700,padding:"2px 7px",borderRadius:4,
+                  <span style={{fontSize:"var(--ss-label-size,10px)",fontWeight:700,padding:"2px 7px",borderRadius:4,
                     background:(isFT?"var(--ss-accent)":emp.employmentType==="on-call"?"var(--ss-warning)":"var(--ss-scale)")+"20",
                     color:isFT?"var(--ss-accent)":emp.employmentType==="on-call"?"var(--ss-warning)":"var(--ss-scale)",
                     border:"1px solid "+(isFT?"var(--ss-accent)":emp.employmentType==="on-call"?"var(--ss-warning)":"var(--ss-scale)")+"40"}}>
@@ -12470,7 +12852,7 @@ function EmployeeManager({ onOpenTestModal }) {
                   {!emp.requiredShift&&!(emp.preferredShifts||[]).length&&
                     <span style={{color:"var(--ss-text-dim)",fontSize:10}}>Any</span>}
                   {(()=>{const c=shiftAvailabilityCounts(emp.shiftAvailability);return c.prefer+c.no>0&&
-                    <div style={{fontSize:9,color:"var(--ss-text-dim)"}} title="Per-day shift availability is set">▦ {[c.prefer&&c.prefer+" prefer",c.no&&c.no+" no"].filter(Boolean).join(" · ")}</div>;})()}
+                    <div style={{fontSize:"var(--ss-label-size,9px)",color:"var(--ss-text-dim)"}} title="Per-day shift availability is set">▦ {[c.prefer&&c.prefer+" prefer",c.no&&c.no+" no"].filter(Boolean).join(" · ")}</div>;})()}
                 </td>
                 <td style={{padding:"9px 10px"}}>
                   <span style={{display:"flex",gap:3,alignItems:"center",flexShrink:0}}>
@@ -12482,7 +12864,7 @@ function EmployeeManager({ onOpenTestModal }) {
                     ))}
                   </span>
                 </td>
-                <td style={{padding:"9px 10px",fontSize:10,color:"var(--ss-text-dim)",whiteSpace:"nowrap"}}>
+                <td style={{padding:"9px 10px",fontSize:"var(--ss-label-size,10px)",color:"var(--ss-text-dim)",whiteSpace:"nowrap"}}>
                   {(emp.preferredDaysOff||[]).length>0
                     ? (emp.preferredDaysOff||[]).map(d=>d.substring(0,3)).join(", ")
                     : <span style={{color:"var(--ss-border)"}}>—</span>}
@@ -13126,17 +13508,17 @@ function CoverageDashboard({ navigateToWeek }) {
   ];
 
   return (
-    <div>
+    <div className="ss-subpage">
       {}
       <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(190px,1fr))",gap:12,marginBottom:24}}>
         {cards.map(card => (
-          <div key={card.label} style={{background:"var(--ss-surface)",border:"1px solid "+card.color+"40",
+          <div key={card.label} className="ss-score" style={{background:"var(--ss-surface)",
             borderRadius:8,padding:"16px 20px",position:"relative",overflow:"hidden"}}>
             <div style={{position:"absolute",top:10,right:14,fontSize:32,opacity:.07,
               color:card.color,fontWeight:900,userSelect:"none"}}>{card.icon}</div>
-            <div style={{fontSize:9,color:"var(--ss-text-dim)",fontWeight:700,letterSpacing:".1em",marginBottom:6}}>{card.label}</div>
+            <div style={{fontSize:"var(--ss-label-size,9px)",color:"var(--ss-text-dim)",fontWeight:700,letterSpacing:".1em",marginBottom:6}}>{card.label}</div>
             <div style={{fontSize:30,fontWeight:800,color:card.color,lineHeight:1,marginBottom:4}}>{card.value}</div>
-            <div style={{fontSize:10,color:"var(--ss-text-muted)",lineHeight:1.4}}>{card.sub}</div>
+            <div style={{fontSize:"var(--ss-label-size,10px)",color:"var(--ss-text-muted)",lineHeight:1.4}}>{card.sub}</div>
           </div>
         ))}
       </div>
@@ -13581,7 +13963,7 @@ function CoverageDashboard({ navigateToWeek }) {
 
             {analysis.gaps.length===0 ? (
               <div style={{textAlign:"center",padding:"28px 0",color:"var(--ss-text-dim)"}}>
-                <div style={{fontSize:28,marginBottom:8,color:"var(--ss-scale)"}}>\u2713</div>
+                <div style={{fontSize:28,marginBottom:8,color:"var(--ss-scale)"}}>✓</div>
                 <div style={{fontSize:13,color:"var(--ss-scale)",fontWeight:700}}>Perfect coverage this week</div>
                 <div style={{fontSize:11,marginTop:4}}>Every shift is fully staffed with required roles.</div>
               </div>
@@ -13689,7 +14071,7 @@ function CoverageDashboard({ navigateToWeek }) {
                             border:"1px solid "+(isFT?"var(--ss-accent)":emp.employmentType==="on-call"?"var(--ss-warning)":"var(--ss-scale)")+"40"}}>{isFT?"FT":emp.employmentType==="on-call"?"OC":"PT"}</span>
                         </div>
                         <div style={{display:"flex",gap:5,alignItems:"center",flexShrink:0}}>
-                          {stats.fatigueIssues>0&&<span style={{fontSize:9,color:"var(--ss-fatigue)",fontWeight:800}}>\u26a0{stats.fatigueIssues}</span>}
+                          {stats.fatigueIssues>0&&<span style={{fontSize:9,color:"var(--ss-fatigue)",fontWeight:800}}>⚠ {stats.fatigueIssues}</span>}
                           <span style={{fontSize:13,fontWeight:800,
                             color:isOver?"var(--ss-warning)":isUnder?"var(--ss-danger)":stats.hours===40?"var(--ss-scale)":"var(--ss-text)"}}>
                             {stats.hours}h
@@ -13705,7 +14087,7 @@ function CoverageDashboard({ navigateToWeek }) {
                       )}
                       <div style={{display:"flex",gap:10,fontSize:9,color:"var(--ss-text-dim)",flexWrap:"wrap",alignItems:"center"}}>
                         <span>{stats.shifts} shift{stats.shifts!==1?"s":""}</span>
-                        {stats.nights>0&&<span style={{color:"var(--ss-shift-third)"||"#a78bfa"}}>{stats.nights}\u263d night{stats.nights!==1?"s":""}</span>}
+                        {stats.nights>0&&<span style={{color:"var(--ss-shift-third)"||"#a78bfa"}}>{stats.nights} ☽ night{stats.nights!==1?"s":""}</span>}
                         {unavailN>0&&<span style={{color:"var(--ss-danger)"}}>{unavailN} day{unavailN!==1?"s":""} off</span>}
                         <span style={{marginLeft:"auto",display:"flex",gap:3}}>
                           {emp.qualifications.map(q=>(
@@ -14204,14 +14586,14 @@ function EmpPicker({emp,day,sid,st,assign,getPos,subSource,onSub,onHover}) {
     </button>
   );
   return (
-    <div style={{display:"flex",gap:4,alignItems:"center",background:"var(--ss-surface)",border:"1px solid var(--ss-accent)",borderRadius:3,padding:"3px 6px",minWidth:0}}>
-      <span style={{fontSize:10,fontWeight:600,flex:1,minWidth:0,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{emp.name}</span>
+    <div className="ss-pick-option" style={{display:"flex",gap:4,alignItems:"center",background:"var(--ss-surface)",border:"1px solid var(--ss-accent)",borderRadius:3,padding:"3px 6px",minWidth:0}}>
+      <span style={{fontWeight:600,minWidth:0,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{emp.name}</span>
       <select value={sel} onChange={e=>setSel(e.target.value)} style={{background:"var(--ss-surface-alt)",border:"1px solid var(--ss-border)",
         color:"var(--ss-text)",fontSize:9,padding:"2px 4px",borderRadius:2,fontFamily:"inherit",cursor:"pointer",flexShrink:0}}>
         {pos.map(p=>(<option key={p} value={p}>{p}</option>))}
       </select>
-      <button onClick={()=>doAssign(sel)} style={{background:"var(--ss-accent)",border:"none",color:"#fff",
-        fontSize:11,padding:"4px 9px",borderRadius:3,cursor:"pointer",fontWeight:800,fontFamily:"inherit",flexShrink:0}}>\u2713</button>
+      <button onClick={()=>doAssign(sel)} aria-label={"Assign "+emp.name} style={{background:"var(--ss-accent)",border:"none",color:"#fff",
+        fontSize:11,padding:"4px 9px",borderRadius:3,cursor:"pointer",fontWeight:800,fontFamily:"inherit",flexShrink:0}}>✓</button>
     </div>
   );
 }
@@ -14426,7 +14808,7 @@ function HistoryBar({ viewingHistory, setViewingHistory, liveSchedule, liveWeekS
     return `${prefix}: ${h.weekStart||""} ${h.label ? "· "+h.label : ""}`.trim();
   };
   return (
-    <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:8,fontSize:11,flexWrap:"wrap"}}>
+    <div className="ss-history" style={{display:"flex",alignItems:"center",gap:8,marginBottom:8,fontSize:11,flexWrap:"wrap"}}>
       <span style={{color:"var(--ss-text-dim)",fontWeight:600}}>History:</span>
       <button
         onClick={() => {
@@ -14477,7 +14859,7 @@ function HistoryBar({ viewingHistory, setViewingHistory, liveSchedule, liveWeekS
   );
 }
 
-function WeekPickerBar({ weekStart, setWeekStart, stepWeek, t, disabled=false }) {
+function WeekPickerBar({ weekStart, setWeekStart, stepWeek, t, mobileView, disabled=false }) {
   const [y,m,d] = (weekStart||"2024-01-07").split("-").map(Number);
   const sun = new Date(y, m-1, d, 12);
   const fmtHeader = (offset) => {
@@ -14490,23 +14872,26 @@ function WeekPickerBar({ weekStart, setWeekStart, stepWeek, t, disabled=false })
   const monthName = sun.toLocaleString("default", { month:"long", year:"numeric" });
   window.__schedWeekDates = [0,1,2,3,4,5,6].map(fmtHeader);
   return (
-    <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:10,marginBottom:12,fontSize:11,flexWrap:"wrap"}}>
+    <div className="ss-week-picker" style={mobileView?{display:"flex",alignItems:"center",justifyContent:"center",gap:10,marginBottom:12,fontSize:11,flexWrap:"wrap"}:undefined}>
       <button disabled={disabled} onClick={() => stepWeek(-1)}
-        style={{background:"var(--ss-surface-alt)",border:"1px solid var(--ss-border)",color:"var(--ss-text)",
-          padding:"4px 12px",borderRadius:5,cursor:"pointer",fontSize:13,fontWeight:700}}>
+        style={mobileView?{background:"var(--ss-surface-alt)",border:"1px solid var(--ss-border)",color:"var(--ss-text)",
+          padding:"4px 12px",borderRadius:5,cursor:"pointer",fontSize:13,fontWeight:700}:undefined}>
         ‹
       </button>
-      <span style={{fontSize:13,fontWeight:700,color:"var(--ss-text)",minWidth:160,textAlign:"center"}}>
-        {monthName} — Week of {fmtHeader(0)}
+      <span className="ss-week-title" style={mobileView?{fontSize:13,fontWeight:700,color:"var(--ss-text)",minWidth:160,textAlign:"center"}:undefined}>
+        {mobileView ? <>{monthName} — Week of {fmtHeader(0)}</> : <>
+          <strong>{monthName}</strong>
+          <span>Week of {fmtHeader(0)} – {fmtHeader(6)}</span>
+        </>}
       </span>
       <button disabled={disabled} onClick={() => stepWeek(1)}
-        style={{background:"var(--ss-surface-alt)",border:"1px solid var(--ss-border)",color:"var(--ss-text)",
-          padding:"4px 12px",borderRadius:5,cursor:"pointer",fontSize:13,fontWeight:700}}>
+        style={mobileView?{background:"var(--ss-surface-alt)",border:"1px solid var(--ss-border)",color:"var(--ss-text)",
+          padding:"4px 12px",borderRadius:5,cursor:"pointer",fontSize:13,fontWeight:700}:undefined}>
         ›
       </button>
-      <span style={{fontSize:10,color:"var(--ss-text-dim)",margin:"0 4px"}}>|</span>
-      <label style={{fontSize:11,color:"var(--ss-text-dim)",fontWeight:600}}>Jump to:</label>
-      <input disabled={disabled} type="date" value={weekStart||""} onChange={e => {
+      {mobileView&&<span style={{fontSize:10,color:"var(--ss-text-dim)",margin:"0 4px"}}>|</span>}
+      <label htmlFor="ss-jump" style={mobileView?{fontSize:11,color:"var(--ss-text-dim)",fontWeight:600}:undefined}>Jump to{mobileView?":":""}</label>
+      <input id="ss-jump" disabled={disabled} type="date" value={weekStart||""} onChange={e => {
           const v = e.target.value;
           if (!v) return;
           const dt = new Date(v+"T12:00:00");
@@ -14514,8 +14899,8 @@ function WeekPickerBar({ weekStart, setWeekStart, stepWeek, t, disabled=false })
           dt.setDate(dt.getDate() - day);
           setWeekStart(localISODate(dt));
         }}
-        style={{fontSize:11,padding:"3px 6px",borderRadius:4,border:"1px solid var(--ss-border)",
-          background:"var(--ss-surface-alt)",color:"var(--ss-text)"}}
+        style={mobileView?{fontSize:11,padding:"3px 6px",borderRadius:4,border:"1px solid var(--ss-border)",
+          background:"var(--ss-surface-alt)",color:"var(--ss-text)"}:undefined}
       />
     </div>
   );
@@ -14781,7 +15166,8 @@ function OptimizerPanel({ progress: p, onPause, onResume, onUseBest, onCancel, w
     : p.status === "cancelled" ? "Optimization cancelled"
     : p.status === "invalid" ? "Optimizer stopped"
     : p.stopReason === "user" ? "Stopped — best week applied"
-    : p.stopReason === "idle" ? `Finished — no better week for ${clock(p.idleLimitMs)}`
+    : p.stopReason === "idle" ? `Finished — no improvement in ${p.idleIterations} rounds`
+    : p.stopReason === "iteration-limit" ? `Finished — ${p.maxIterations} rounds completed`
     : "Finished";
   const stat = (label, value) => (
     <div><div style={{fontSize:10,letterSpacing:".04em",color:"var(--ss-text-dim)",textTransform:"uppercase"}}>{label}</div>
@@ -14816,7 +15202,7 @@ function OptimizerPanel({ progress: p, onPause, onResume, onUseBest, onCancel, w
       <p style={{fontSize:11,color:"var(--ss-text-dim)",margin:"8px 0 0"}}>
         {(p.search?.nodes || 0).toLocaleString()} whole-week combinations · {(p.iterations || 0).toLocaleString()} neighborhood rebuilds ({(p.regionNodes || 0).toLocaleString()} combinations)
         {p.timeToBestMs != null && ` · best found at ${clock(p.timeToBestMs)}`}
-        {live && p.idleLimitMs && ` · stops after ${clock(p.idleLimitMs)} without a better week`}
+        {live && ` · up to ${p.maxIterations} rounds, stopping after ${p.idleIterations} without improvement once coverage is complete`}
       </p>
       {live && <div style={{display:"flex",gap:8,marginTop:10,flexWrap:"wrap"}}>
         {p.status === "paused"
@@ -14965,6 +15351,7 @@ function ScheduleGrid({ onOpenTestModal }) {
   // Call-Off Replacement Finder modal: null or {day, shiftId} prefill.
   const [callOffOpen, setCallOffOpen] = useState(null);
   const scheduleState = useSchedule();
+  const { callOffs } = scheduleState;
   const { setSchedule, setExtShifts, setTrainingBlocks, setWeekStart, scheduleStale: scheduleStaleP, setScheduleStale: setScheduleStaleProp, setHandoffs, publicationStore, setWeekDraft, resetWeekDraft, weekSwitchBusy, generationInputsReady } = scheduleState;
   const { history, setHistory, savedWeeks, setSavedWeeks } = useHistory();
   const { timeOffReqs: liveTimeOffReqs, weekAvailability: weekAvailabilityStore } = useTimeOff();
@@ -15034,8 +15421,8 @@ function ScheduleGrid({ onOpenTestModal }) {
 
   const manualSaveToHistory = useCallback((label, ws, sched) => {
     if (!label.trim() || viewingHistory) return;
-    setHistory(prev=>upsertHistoryEntry(prev,makeHistoryEntry({weekStart:ws,schedule:sched,extShifts,handoffs,trainingBlocks,employees,timeOffReqs,weekAvailability},label.trim())));
-  }, [setHistory,extShifts,handoffs,trainingBlocks,employees,timeOffReqs,weekAvailability,viewingHistory]);
+    setHistory(prev=>upsertHistoryEntry(prev,makeHistoryEntry({weekStart:ws,schedule:sched,callOffs,extShifts,handoffs,trainingBlocks,employees,timeOffReqs,weekAvailability},label.trim())));
+  }, [setHistory,extShifts,handoffs,trainingBlocks,employees,timeOffReqs,weekAvailability,callOffs,viewingHistory]);
 
   const deleteFromHistory = useCallback((idx) => {
     setHistory(prev => prev.filter((_,i) => i !== idx));
@@ -15151,6 +15538,7 @@ function ScheduleGrid({ onOpenTestModal }) {
   const MAX_UNDO = 50;
   const snapNow = () => ({
     schedule:  JSON.parse(JSON.stringify(schedule)),
+    callOffs,
     extShifts: JSON.parse(JSON.stringify(extShifts || [])),
     handoffs: JSON.parse(JSON.stringify(handoffs || [])),
     trainingBlocks: JSON.parse(JSON.stringify(trainingBlocks || [])),
@@ -15167,7 +15555,7 @@ function ScheduleGrid({ onOpenTestModal }) {
     const snap = undoStack[undoStack.length - 1];
     setUndoStack(s => s.slice(0, -1));
     setRedoStack(s => [...s.slice(-(MAX_UNDO - 1)), snapNow()]);
-    setWeekDraft({schedule:snap.schedule,extShifts:snap.extShifts || [],handoffs:snap.handoffs || [],trainingBlocks:snap.trainingBlocks || []});
+    setWeekDraft({schedule:snap.schedule,callOffs:snap.callOffs,extShifts:snap.extShifts || [],handoffs:snap.handoffs || [],trainingBlocks:snap.trainingBlocks || []});
     setEmpPatterns(snap.empPatterns || {});
     setAssignLog(snap.assignLog || null);
   };
@@ -15176,7 +15564,7 @@ function ScheduleGrid({ onOpenTestModal }) {
     const snap = redoStack[redoStack.length - 1];
     setRedoStack(s => s.slice(0, -1));
     setUndoStack(s => [...s.slice(-(MAX_UNDO - 1)), snapNow()]);
-    setWeekDraft({schedule:snap.schedule,extShifts:snap.extShifts || [],handoffs:snap.handoffs || [],trainingBlocks:snap.trainingBlocks || []});
+    setWeekDraft({schedule:snap.schedule,callOffs:snap.callOffs,extShifts:snap.extShifts || [],handoffs:snap.handoffs || [],trainingBlocks:snap.trainingBlocks || []});
     setEmpPatterns(snap.empPatterns || {});
     setAssignLog(snap.assignLog || null);
   };
@@ -15240,7 +15628,9 @@ function ScheduleGrid({ onOpenTestModal }) {
       return false;
     }
     pushUndo();
-    setWeekDraft({schedule:proposal.ns,extShifts:proposal.autoExtShifts || [],handoffs:proposal.handoffs || [],...(proposal.trainingBlocks!==undefined?{trainingBlocks:proposal.trainingBlocks}:{})});
+    setWeekDraft({schedule:proposal.ns,extShifts:proposal.autoExtShifts || [],handoffs:proposal.handoffs || [],
+      ...(proposal.callOffs ? {callOffs:proposal.callOffs} : {}),
+      ...(proposal.trainingBlocks!==undefined?{trainingBlocks:proposal.trainingBlocks}:{})});
     const actual = buildPrevWeekData(proposal.ns, proposal.autoExtShifts || [], proposal.handoffs || []);
     const patterns = Object.fromEntries(Object.entries(proposal.usedPatterns || {}).map(([id, value]) =>
       [id, { ...value, trailingDays: actual?.trailingDays[id] || 0 }]));
@@ -15257,7 +15647,7 @@ function ScheduleGrid({ onOpenTestModal }) {
     setHandoffs(p => (p || []).filter(h => !dropped.includes(h)));
     showAlert({ title: "Extension removed", message: `Removed ${dropped.length} early arrival / late stay tied to the changed shift.`, variant: "info" });
   };
-  const commitAssignmentChange = (updater) => {
+  const commitAssignmentChange = (updater, nextCallOffs) => {
     if (isReadOnly || !manualInputIsCurrent()) return false;
     const next = updater(schedule);
     const dropped = handoffsOrphanedByChange({schedule, extShifts:extShifts || [], handoffs:handoffs || []}, {schedule:next, extShifts:extShifts || []});
@@ -15277,14 +15667,19 @@ function ScheduleGrid({ onOpenTestModal }) {
     if (addsOvertime.length) {
       const reviewItems = overtimeReviewItems(employees, { schedule, extShifts, handoffs }, proposedState, cfg, ptoHoursByEmployee);
       setPendingProposal(makeOvertimeProposal({ ...proposedState, reviewItems, usedPatterns:{}, assignLog: assignLog || {},
-        manual: true, overtimeIds: addsOvertime.map(e => e.id) }, overtimeInputRef.current));
+        manual: true, callOffs: nextCallOffs, overtimeIds: addsOvertime.map(e => e.id) }, overtimeInputRef.current));
       return true;
     }
     pushUndo(); // only for changes that go through, so blocked edits leave undo/redo alone
-    setSchedule(prev => {
+    const apply = prev => {
       const proposed = updater(prev);
       return scheduleChangeIssues(prev, proposed, employees, cfg, policyOptions, nextOptions).length ? prev : proposed;
+    };
+    if (nextCallOffs) setWeekDraft(prev => {
+      const updated = apply(prev.schedule);
+      return updated === prev.schedule ? {} : {schedule:updated, callOffs:nextCallOffs};
     });
+    else setSchedule(apply);
     dropOrphanedHandoffs(dropped);
     return true;
   };
@@ -15348,14 +15743,18 @@ function ScheduleGrid({ onOpenTestModal }) {
   // schedule update (one undo step). Doing removeAsgn + assignEmp separately
   // would let assignEmp's slot-full check read the pre-removal schedule.
   const executeCallOffReplacement = (d, s, removeId, addId, pos) => {
-    if (isReadOnly) return;
     const key = cellKey(d, s);
+    const absent = callOffs?.[key] || [];
+    if (isReadOnly || absent.includes(addId)) return false;
+    // Remember each caller only for this week and slot, alongside the committed replacement.
+    const nextCallOffs = removeId ? {...callOffs, [key]:[...new Set([...absent, removeId])]} : undefined;
     return commitAssignmentChange(p => {
       let asgn = (p[key] || []);
+      if (removeId && !asgn.some(a => a.employeeId === removeId)) return p;
       if (removeId) asgn = asgn.filter(a => a.employeeId !== removeId);
       if (asgn.some(a => a.employeeId === addId)) return p; // already there
       return { ...p, [key]: [...asgn, { employeeId: addId, position: pos }] };
-    });
+    }, nextCallOffs);
   };
   const getSwapViolations = (srcEmp, srcDay, srcShiftId, srcPos, tgtEmp, tgtDay, tgtShiftId, tgtPos) => {
     if (!srcEmp || !tgtEmp) return [{ hard: true, msg: "Employee is missing from the roster" }];
@@ -15632,7 +16031,7 @@ function ScheduleGrid({ onOpenTestModal }) {
     const accountingRoster=Array.isArray(rosterOverride)?rosterOverride:employees;
     const baseStamp=overtimeInputRef.current, mode='balanced';
     const prior=new Date(Date.parse(weekStart+'T12:00:00Z')-7*86400000).toISOString().slice(0,10);
-    const data=JSON.parse(JSON.stringify({mode,seed:1,initial:fallback || null,initialLabel:"Autofill's week",accountingRoster,baseline:schedule,
+    const data=JSON.parse(JSON.stringify({mode,seed:1,deterministic:true,initial:fallback || null,initialLabel:"Autofill's week",accountingRoster,baseline:schedule,
       previousWeekKnown:!!selectWeekHistory(history || [],prior,false),
       searchInput:{weekStart,employees:accountingRoster,cfg,schedule,extShifts:extShifts || [],handoffs:handoffs || [],trainingBlocks:trainingBlocks || [],timeOffReqs,
         weekAvailability:weekAvailability || null,history:history || [],empPatterns:empPatterns || {},excludedIds:afExclude || [],fairnessHistory}}));
@@ -15644,7 +16043,8 @@ function ScheduleGrid({ onOpenTestModal }) {
           overtime:q[QUALITY.overtime],maxOvertime:d.maxOvertime,overtimeOther:d.overtimeOther,doubles:q[QUALITY.doubles],withoutKnown48hBreak:d.withoutKnown48hBreak,
           quickTurnarounds:d.quickTurnarounds,transitions:q[QUALITY.transitions],preferences:q[QUALITY.preferences],changes:q[QUALITY.changes],warnings:c.warnings || 0}};};
     const progress=(snap,extra={})=>setAutoFillProgress({engine:'optimizer',...(snap || {}),best:undefined,candidates:undefined,
-      status:snap?.status==='running'?'searching':(snap?.status || 'searching'),hasBest:!!snap?.best,idleLimitMs:OPTIMIZER_MODES[mode].idleMs,...extra});
+      status:snap?.status==='running'?'searching':(snap?.status || 'searching'),hasBest:!!snap?.best,
+      idleIterations:OPTIMIZER_MODES[mode].idleIterations,maxIterations:OPTIMIZER_MODES[mode].maxIterations,...extra});
     const propose=(candidate,snap,extra)=>{
       const reviewItems=overtimeReviewItems(accountingRoster,{schedule,extShifts,handoffs},candidate,cfg,ptoHoursByEmployee);
       const proposal=makeOvertimeProposal({...candidate,reviewItems},baseStamp);
@@ -15756,6 +16156,8 @@ function ScheduleGrid({ onOpenTestModal }) {
       do { step = steps.next(); } while (!step.done);
       return step.value;
     };
+    // Each run starts fresh. Every retry gets its own sequence.
+    let attemptSeed = DEFAULT_AUTOFILL_SEED;
     // The same attempt, resumable: the loop below runs it in short time slices.
     function* attemptSteps(jitter, withProactive = true) {
       if(hasDutyLocks(schedule,extShifts || [],handoffs || [])) {
@@ -15778,7 +16180,7 @@ function ScheduleGrid({ onOpenTestModal }) {
       const inputExtShifts = [...manualExtShifts, ...proactiveExts];
 
       const {schedule:ns, hourTracker, shiftsWorked, usedPatterns, assignLog, policyRejected, searchInfo} = yield* buildAutoFillSteps(source, cfg, empTimeOffDays, enrichedPatterns, inputExtShifts, jitter,
-        { ptoHoursByEmployee, preservedSchedule, preservedHandoffs, roster: accountingRoster });
+        { ptoHoursByEmployee, preservedSchedule, preservedHandoffs, roster: accountingRoster, seed: attemptSeed++ });
 
       for (const [key, asgn] of Object.entries(preservedSchedule)) ns[key] = [...(ns[key] || []), ...asgn];
 
@@ -15968,6 +16370,7 @@ function ScheduleGrid({ onOpenTestModal }) {
     // types, score each by estimated cost, and apply cheapest first. This picks
     // the least-disruptive repair for each gap.
     const repairContext={source,accountingRoster,cfg,empTimeOffDays,ptoHoursByEmployee,enrichedPatterns,validateSchedule,fairnessHistory,
+      ...OPTIMIZER_MODES.balanced.repair,
       searchInput:{weekStart,timeOffReqs:timeOffReqs || [],weekAvailability,history,empPatterns,excludedIds:afExclude || [],trainingBlocks:trainingBlocks || []}};
     // Single-call form of the repair stages (the loop below runs them one tick each).
     const repairGaps = result => {
@@ -15992,7 +16395,7 @@ function ScheduleGrid({ onOpenTestModal }) {
     let running = null; // the attempt in progress, resumed slice by slice
     let post = null;    // a finished attempt still going through repair stages
     let relaysDone = false; // the one relay-repair pass on the best week
-    const RELAY_BUDGET_MS = 10000;
+    const RELAY_BUDGET_STEPS = 80000;
 
     const tick = () => {
       if (autoFillCancelRef.current) {
@@ -16022,16 +16425,17 @@ function ScheduleGrid({ onOpenTestModal }) {
         post = { result: step.value, stage: step.value.errors > 0 ? "gaps" : "rebalance" };
         setTimeout(tick, 0); return;
       }
-      // Each repair stage runs in its own tick (each has its own time budget).
+      // Each repair stage has its own work limit and runs in its own tick.
       if (post.stage === "gaps") { post.result = repairScheduleGaps(post.result, repairContext); post.stage = "completion"; setTimeout(tick, 0); return; }
       if (post.stage === "completion") { post.result = repairScheduleCompletion(post.result, repairContext); post.stage = "rebalance"; setTimeout(tick, 0); return; }
       // Once, on the best week: re-plan the shifts around each remaining gap with
       // swings, splits and handoffs. One neighbourhood per tick.
       if (post.stage === "relays") {
-        post.relayTried ||= new Set(); post.relayStarted ||= Date.now();
-        const relayLeft = RELAY_BUDGET_MS - (Date.now() - post.relayStarted);
-        post.result = repairWithRelays(post.result, { ...repairContext, relayMaxGaps: 1, relayTried: post.relayTried, relayRepairMs: Math.max(0, relayLeft) });
-        if (!post.result.relayInfo.done && relayLeft > 0) { setTimeout(tick, 0); return; }
+        post.relayTried ||= new Set();
+        post.relayLeft ??= RELAY_BUDGET_STEPS;
+        post.result = repairWithRelays(post.result, { ...repairContext, relayMaxGaps: 1, relayTried: post.relayTried, relayMaxSteps: post.relayLeft });
+        post.relayLeft -= post.result.relayInfo.steps;
+        if (!post.result.relayInfo.done && post.relayLeft > 0) { setTimeout(tick, 0); return; }
         post.result.issues = validateSchedule(post.result.ns, post.result.autoExtShifts, accountingRoster, post.result.handoffs);
         post.result.errors = post.result.issues.filter(i => i.level === "error").length;
         post.stage = "rebalance"; setTimeout(tick, 0); return;
@@ -16041,7 +16445,7 @@ function ScheduleGrid({ onOpenTestModal }) {
       const wasFinal = !!post.final;
       post = null;
 
-      result=improveSchedulePreferences(result,{source,accountingRoster,cfg,empTimeOffDays,ptoHoursByEmployee,enrichedPatterns,fairnessHistory});
+      result=improveSchedulePreferences(result,repairContext);
       result.issues=validateSchedule(result.ns,result.autoExtShifts,accountingRoster,result.handoffs);
       result.errors=result.issues.filter(i=>i.level==='error').length;result.warns=result.issues.filter(i=>i.level==='warn').length;
       result.quality=scheduleQuality(result,accountingRoster,cfg,{empTimeOffDays,ptoHoursByEmployee,empPatterns:enrichedPatterns,fairnessHistory},schedule);
@@ -16094,7 +16498,7 @@ function ScheduleGrid({ onOpenTestModal }) {
     // Keep current hour totals as ceilings; this button never creates extra OT.
     const limits=Object.fromEntries(employees.map(e=>[e.id,Math.max(40,weeklyEmployeeHours(e,schedule,extShifts || [],handoffs || [],ptoHoursByEmployee).creditedHours)]));
     const input={ns:schedule,autoExtShifts:extShifts || [],handoffs:handoffs || [],usedPatterns:empPatterns,assignLog:assignLog || {},baseStamp};
-    const repaired=repairScheduleCompletion(input,{source,accountingRoster:employees,cfg,empTimeOffDays,ptoHoursByEmployee,
+    const repaired=repairScheduleCompletion(input,{repairSearchMs:cfg.repairSearchMs ?? 600,source,accountingRoster:employees,cfg,empTimeOffDays,ptoHoursByEmployee,
       enrichedPatterns:boundaryPatterns(history,weekStart,empPatterns),creditHourLimits:limits,validateSchedule});
     if (!repaired.repairInfo.transactions) {
       showAlert({title:"No further repair found",message:repaired.repairInfo.limited
@@ -16209,11 +16613,11 @@ function ScheduleGrid({ onOpenTestModal }) {
   };
 
   if (!employees.length) return (
-    <div style={{textAlign:"center",padding:60,color:"var(--ss-text-dim)",fontSize:14}}>
-      <div style={{fontSize:36,marginBottom:12}}>◇</div>
+    <div className="ss-start" style={mobileView?{textAlign:"center",padding:60,color:"var(--ss-text-dim)",fontSize:14}:undefined}>
+      <div style={{fontSize:36,marginBottom:12}}>{mobileView?"◇":Icon("calendar-days",{size:36,color:"var(--ss-accent)"})}</div>
       <div style={{marginBottom:20}}>Add employees first to build a schedule.</div>
-      <button onClick={onOpenTestModal} style={{background:"var(--ss-accent)",color:"#fff",border:"none",
-        padding:"11px 24px",borderRadius:6,cursor:"pointer",fontSize:13,fontWeight:700,fontFamily:"inherit"}}>
+      <button onClick={onOpenTestModal} className={mobileView?undefined:"ss-btn ss-btn-primary ss-btn-lg"} style={mobileView?{background:"var(--ss-accent)",color:"#fff",border:"none",
+        padding:"11px 24px",borderRadius:6,cursor:"pointer",fontSize:13,fontWeight:700,fontFamily:"inherit"}:undefined}>
         {Icon("flask-conical", {size:14, color:"#fff"})} Generate Test Roster
       </button>
     </div>
@@ -16221,6 +16625,69 @@ function ScheduleGrid({ onOpenTestModal }) {
 
   // Conflict shadow: employee being dragged from roster bar, or hovered in the EmpPicker list
   const shadowEmp = dragEmp || hoverPickEmp;
+
+  // Reuse the same controls in the desktop week toolbar and the mobile footer.
+  const weekActions = !isReadOnly && (
+    <>
+      <button onClick={undo} disabled={!undoStack.length} title="Undo (Ctrl+Z)"
+        style={{background:"transparent",border:"1px solid var(--ss-border)",
+          color:undoStack.length?"var(--ss-text-muted)":mobileView?"var(--ss-border)":"var(--ss-text-dim)",
+          padding:"9px 14px",borderRadius:6,cursor:undoStack.length?"pointer":"default",
+          fontSize:13,fontFamily:"inherit",opacity:undoStack.length?1:0.4,
+          display:"flex",alignItems:"center",gap:5,transition:"color .15s,border-color .15s"}}
+        onMouseEnter={e=>{if(undoStack.length){e.currentTarget.style.borderColor="var(--ss-accent)";e.currentTarget.style.color="var(--ss-accent)";}}}
+        onMouseLeave={e=>{e.currentTarget.style.borderColor="var(--ss-border)";e.currentTarget.style.color=undoStack.length?"var(--ss-text-muted)":mobileView?"var(--ss-border)":"var(--ss-text-dim)";}}>
+        {mobileView?"↩":Icon("undo-2",{size:16})} <span style={{fontSize:10}}>{undoStack.length||""}</span>
+      </button>
+      <button onClick={redo} disabled={!redoStack.length} title="Redo (Ctrl+Y)"
+        style={{background:"transparent",border:"1px solid var(--ss-border)",
+          color:redoStack.length?"var(--ss-text-muted)":mobileView?"var(--ss-border)":"var(--ss-text-dim)",
+          padding:"9px 14px",borderRadius:6,cursor:redoStack.length?"pointer":"default",
+          fontSize:13,fontFamily:"inherit",opacity:redoStack.length?1:0.4,
+          display:"flex",alignItems:"center",gap:5,transition:"color .15s,border-color .15s"}}
+        onMouseEnter={e=>{if(redoStack.length){e.currentTarget.style.borderColor="var(--ss-accent)";e.currentTarget.style.color="var(--ss-accent)";}}}
+        onMouseLeave={e=>{e.currentTarget.style.borderColor="var(--ss-border)";e.currentTarget.style.color=redoStack.length?"var(--ss-text-muted)":mobileView?"var(--ss-border)":"var(--ss-text-dim)";}}>
+        {mobileView?"↪":Icon("redo-2",{size:16})} <span style={{fontSize:10}}>{redoStack.length||""}</span>
+      </button>
+      {autoFillRunning ? (
+        <div style={{display:"flex",alignItems:"center",gap:10}}>
+          <button onClick={()=>{ autoFillCancelRef.current = true; }}
+            style={{background:"var(--ss-danger)",color:"#fff",border:"none",
+              padding:"9px 18px",borderRadius:6,cursor:"pointer",fontSize:12,fontWeight:600,fontFamily:"inherit",
+              display:"flex",alignItems:"center",gap:8}}>
+            <span style={{display:"inline-block",width:10,height:10,background:"#fff",borderRadius:2}}/>
+            {autoFillProgress?.engine==='complete'?'Pause':'Stop'}
+          </button>
+          {autoFillProgress && (autoFillProgress.engine==='complete' ? autoFillProgress.hasBest : autoFillProgress.attempt > 0) && (
+            <button onClick={()=>{ if(autoFillProgress.engine==='complete') completeSearchRef.current?.useBest?.(); else autoFillUseBestRef.current = true; }}
+              className="ss-btn ss-btn-md ss-btn-success">Use best now</button>
+          )}
+          {autoFillProgress && autoFillProgress.engine!=='complete' && (
+            <span style={{fontSize:11,color:"var(--ss-text-dim)"}}>
+              Attempt {autoFillProgress.attempt}
+              {autoFillProgress.bestErrors > 0
+                ? ` — best: ${autoFillProgress.bestErrors} error${autoFillProgress.bestErrors!==1?"s":""}`
+                + (autoFillProgress.bestWarns > 0 ? `, ${autoFillProgress.bestWarns} warn${autoFillProgress.bestWarns!==1?"s":""}` : "")
+                : ` — ✓ complete week (${autoFillProgress.bestOvertime}h overtime); next: searching for a better one`}
+              {autoFillProgress.relays ? " · trying swings, splits and handoffs for the remaining gaps" : ""}
+            </span>
+          )}
+        </div>
+      ) : (
+        <button onClick={()=>runAutoFill()} className="ss-btn ss-btn-md ss-btn-success">{Icon("zap", {size:13, color:"#fff"})} AUTOFILL</button>
+      )}
+      <button disabled={!generationInputsReady || autoFillRunning || !!pendingProposal} onClick={()=>startCompleteSearch()} className="ss-btn ss-btn-md ss-btn-secondary"
+        title="Improve the current draft: complete search plus neighborhood rebuilds">Optimize</button>
+    </>
+  );
+  const callOffAction = !isReadOnly && (
+    <button onClick={()=>setCallOffOpen({})}
+      title="Someone called off — get a ranked list of who to call for a replacement"
+      className="ss-btn ss-btn-md ss-btn-secondary"
+      style={{color:"var(--ss-accent)",borderColor:"var(--ss-accent-55)"}}>
+      {Icon("phone-call", {size:13, color:"var(--ss-accent)"})} Call-Off
+    </button>
+  );
 
   return (
     <>
@@ -16241,7 +16708,7 @@ function ScheduleGrid({ onOpenTestModal }) {
         initialDay={callOffOpen.day}
         initialShiftId={callOffOpen.shiftId}
         onAssign={executeCallOffReplacement}
-        policyOptions={policyOptions}
+        policyOptions={{...policyOptions, callOffs}}
         onClose={()=>setCallOffOpen(null)}/>}
       {manualPairDay&&<ManualPairModal
         initialDay={manualPairDay}
@@ -16280,6 +16747,7 @@ function ScheduleGrid({ onOpenTestModal }) {
           </div>
         </div>
       )}
+      <div className="ss-week-context">
       {(()=>{
 
         const uhCount  = employees.filter(e=>e.employmentType==="full-time"&&weeklyEmployeeHours(e,schedule,extShifts || [],handoffs || [],ptoHoursByEmployee).shortfallHours>0).length;
@@ -16288,18 +16756,18 @@ function ScheduleGrid({ onOpenTestModal }) {
         const totalBanners = (uhCount>0?1:0)+(fatCount>0?1:0)+(extCount>0?1:0);
         if(totalBanners===0) return null;
         return (
-          <div style={{marginBottom:8}}>
+          <div className="ss-notices" style={{marginBottom:8}}>
             {}
             {!bannersExpanded && (
-              <button onClick={()=>setBannersExpanded(true)}
+              <button onClick={()=>setBannersExpanded(true)} aria-expanded={false}
                 style={{display:"flex",alignItems:"center",gap:8,background:"var(--ss-warning-15)",
                   border:"1px solid var(--ss-warning-50)",borderRadius:6,padding:"5px 12px",
                   cursor:"pointer",fontFamily:"inherit",width:"100%",textAlign:"left"}}>
-                <span style={{fontSize:11,fontWeight:700,color:"var(--ss-warning)"}}>⚠ {totalBanners} schedule notice{totalBanners!==1?"s":""}</span>
-                {uhCount>0&&<span style={{fontSize:10,color:"var(--ss-text-dim)"}}>{uhCount} under 40h</span>}
-                {fatCount>0&&<span style={{fontSize:10,color:"var(--ss-text-dim)"}}>{fatCount} fatigue</span>}
-                {extCount>0&&<span style={{fontSize:10,color:"var(--ss-text-dim)"}}>{extCount} 12hr pair{extCount!==1?"s":""}</span>}
-                <span style={{marginLeft:"auto",fontSize:10,color:"var(--ss-text-dim)"}}>▼ expand</span>
+                <span style={{fontSize:mobileView?11:12,fontWeight:700,color:"var(--ss-warning)"}}>⚠ {totalBanners} schedule notice{totalBanners!==1?"s":""}</span>
+                {uhCount>0&&<span style={{fontSize:mobileView?10:11,color:mobileView?"var(--ss-text-dim)":"var(--ss-text-muted)"}}>{uhCount} under 40h</span>}
+                {fatCount>0&&<span style={{fontSize:mobileView?10:11,color:mobileView?"var(--ss-text-dim)":"var(--ss-text-muted)"}}>{fatCount} fatigue</span>}
+                {extCount>0&&<span style={{fontSize:mobileView?10:11,color:mobileView?"var(--ss-text-dim)":"var(--ss-text-muted)"}}>{extCount} 12hr pair{extCount!==1?"s":""}</span>}
+                <span style={{marginLeft:"auto",fontSize:mobileView?10:11,color:mobileView?"var(--ss-text-dim)":"var(--ss-text-muted)"}}>▼ expand</span>
               </button>
             )}
             {}
@@ -16320,10 +16788,8 @@ function ScheduleGrid({ onOpenTestModal }) {
         );
       })()}
 
-
-
-      {}
       <HistoryBar viewingHistory={viewingHistory} setViewingHistory={setViewingHistory} liveSchedule={liveSchedule} liveWeekStart={liveWeekStart} />
+      </div>
 
       {}
       {viewingHistory && (
@@ -16342,8 +16808,10 @@ function ScheduleGrid({ onOpenTestModal }) {
         </div>
       )}
 
-      {}
-      <WeekPickerBar weekStart={weekStart} setWeekStart={setWeekStart} stepWeek={stepWeek} t={t} disabled={isReadOnly || weekSwitchBusy || autoFillRunning || !!pendingProposal} />
+      <div className="ss-week-toolbar">
+        <WeekPickerBar mobileView={mobileView} weekStart={weekStart} setWeekStart={setWeekStart} stepWeek={stepWeek} t={t} disabled={isReadOnly || weekSwitchBusy || autoFillRunning || !!pendingProposal} />
+        {!mobileView&&!isReadOnly&&<div className="ss-week-actions">{weekActions}{callOffAction}</div>}
+      </div>
 
       {}
       {mobileView ? (
@@ -16511,10 +16979,10 @@ function ScheduleGrid({ onOpenTestModal }) {
           )}
         </div>
       ) : (
-      <div style={{overflowX:"auto"}}>
-        <div style={{minWidth:760}}>
-          <div style={{display:"grid",gridTemplateColumns:"64px repeat(7,1fr)",gap:2,marginBottom:2}}>
-            <div/>
+      <div className="ss-calendar">
+        <div className="ss-calendar-body">
+          <div className="ss-grid-week ss-weekdays">
+            <div className="ss-grid-caption">Shift</div>
             {DAYS.map((d,di)=>{
               const dateStr = weekDatesISO(weekStart)[di]?.slice(5).replace("-","/") || "";
               // hover state hoisted to component top as hoverDayIdx —
@@ -16522,33 +16990,28 @@ function ScheduleGrid({ onOpenTestModal }) {
               // order by 7 on every view switch, corrupting later hooks.
               const hoveringDay = hoverDayIdx === di;
               return (
-                <div key={d}
-                  style={{background:hoveringDay&&!isReadOnly?"var(--ss-accent-0d)":"var(--ss-surface-alt)",
-                    padding:"7px 8px",textAlign:"center",borderRadius:"4px 4px 0 0",
-                    color:isWeekday(d)?"var(--ss-text)":"var(--ss-text-muted)",position:"relative",
-                    transition:"background .15s"}}
+                <div key={d} className={isWeekday(d)?"ss-day":"ss-day ss-weekend"}
                   onMouseEnter={()=>!isReadOnly&&setHoverDayIdx(di)}
                   onMouseLeave={()=>setHoverDayIdx(p=>p===di?null:p)}>
-                  <div style={{fontSize:11,fontWeight:700,letterSpacing:".04em"}}>{d.substring(0,3).toUpperCase()}</div>
-                  {dateStr&&<div style={{fontSize:10,color:"var(--ss-text-dim)",marginTop:1,fontWeight:600}}>{dateStr}</div>}
+                  <strong>{d}</strong>
+                  {dateStr&&<span>{dateStr}</span>}
                   {hoveringDay&&!isReadOnly&&(
-                    <div style={{position:"absolute",bottom:-1,left:"50%",transform:"translateX(-50%)",
-                      display:"flex",gap:3,zIndex:10}}>
+                    <div className="ss-day-actions">
                       <div
                         onClick={()=>{ setManualPairDay(d); }}
                         title={"Pair two employees for 12-hour shifts on "+d}
-                        style={{fontSize:9,fontWeight:700,color:"#7c3aed",background:"var(--ss-surface)",
+                        style={{fontSize:10,fontWeight:700,color:"var(--ss-shift-third)",background:"var(--ss-surface)",
                           border:"1px solid #7c3aed50",borderRadius:3,padding:"1px 6px",
                           cursor:"pointer",whiteSpace:"nowrap",lineHeight:"16px"}}>
-                        ⏱ pair
+                        Pair
                       </div>
                       <div
                         onClick={()=>{ setTrainingBlockDay(d); }}
                         title={"Add a training block on "+d}
-                        style={{fontSize:9,fontWeight:700,color:"#d97706",background:"var(--ss-surface)",
+                        style={{fontSize:10,fontWeight:700,color:"var(--ss-warning-readable)",background:"var(--ss-surface)",
                           border:"1px solid #d9770650",borderRadius:3,padding:"1px 6px",
                           cursor:"pointer",whiteSpace:"nowrap",lineHeight:"16px"}}>
-                        ✏ trn
+                        Training
                       </div>
                     </div>
                   )}
@@ -16558,11 +17021,11 @@ function ScheduleGrid({ onOpenTestModal }) {
           </div>
 
           {SHIFTS.map(shift => (
-            <div key={shift.id} style={{display:"grid",gridTemplateColumns:"64px repeat(7,1fr)",gap:2,marginBottom:2}}>
-              <div style={{background:"var(--ss-surface)",padding:"8px 6px",display:"flex",flexDirection:"column",
-                justifyContent:"center",borderLeft:"3px solid "+sC(shift.id,t),borderRadius:"4px 0 0 4px"}}>
-                <div style={{fontSize:10,fontWeight:700}}>{shift.label}</div>
-                <div style={{fontSize:9,color:"var(--ss-text-dim)",marginTop:1}}>{shift.time}</div>
+            <div key={shift.id} className="ss-grid-week">
+              <div className="ss-shift-label" style={{"--ss-shift":sC(shift.id,t)}}>
+                {Icon({first:"sunrise",second:"sun",third:"moon"}[shift.id], {size:19,color:"var(--ss-shift)"})}
+                <strong>{shift.label}</strong>
+                <span className="ss-mono">{shift.time}</span>
               </div>
 
               {DAYS.map(day => {
@@ -16609,15 +17072,15 @@ function ScheduleGrid({ onOpenTestModal }) {
                 })();
 
                 const borderColor = cellFatigue.length>0 ? "var(--ss-fatigue-80)"
-                                  : isBodyGap             ? "var(--ss-danger-70)"
+                                  : isBodyGap             ? st.count ? "var(--ss-danger-70)" : "var(--ss-danger-25)"
                                   : isRoleGap             ? "var(--ss-warning-60)"
-                                  : isFull                ? "var(--ss-scale-50)"
+                                  : isFull                ? "transparent"
                                   : hasExt                ? "#7c3aed60"
                                   : "var(--ss-border)";
                 const bgColor     = cellFatigue.length>0 ? "var(--ss-fatigue-08)"
-                                  : isBodyGap             ? "var(--ss-danger-0d)"
+                                  : isBodyGap             ? st.count ? "var(--ss-danger-0d)" : "var(--ss-danger-06)"
                                   : isRoleGap             ? "var(--ss-warning-0a)"
-                                  : isFull                ? "var(--ss-scale-08)"
+                                  : isFull                ? "transparent"
                                   : hasExt                ? "#7c3aed08"
                                   : "var(--ss-surface)";
 
@@ -16651,8 +17114,7 @@ function ScheduleGrid({ onOpenTestModal }) {
                       }
                     }}
                     title={coverageIssuesForSlot(st).map(i => i.msg).join("; ") || "Fully covered"}
-                    style={{background:bgColor,border:"1px solid "+borderColor,borderRadius:4,
-                      padding:8,minHeight:105,display:"flex",flexDirection:"column",gap:4,transition:"border-color .2s",minWidth:0,overflow:"hidden",position:"relative"}}>
+                    className="ss-cell" style={{background:bgColor,borderColor}}>
 
                     {/* 12-hr ext shift corner ribbon */}
                     {cellExt.length>0&&(
@@ -16679,7 +17141,7 @@ function ScheduleGrid({ onOpenTestModal }) {
                     {(warn||cellFatigue.length>0||cellExt.length>0)&&(
                       <div style={{display:"flex",gap:3,flexWrap:"wrap",marginBottom:2}}>
                         {st.missing
-                          .map(r=>(<span key={r} style={{fontSize:8,fontWeight:700,color:"var(--ss-warning)",
+                          .map(r=>(<span key={r} style={{fontSize:9,fontWeight:700,color:"var(--ss-warning-readable)",
                             background:"var(--ss-warning-18)",border:"1px solid var(--ss-warning-30)",padding:"1px 5px",borderRadius:3}}>
                             ⚠ NEED {r.toUpperCase()}</span>))}
                         {cellExt.map((ext,ei)=>{
@@ -16687,13 +17149,13 @@ function ScheduleGrid({ onOpenTestModal }) {
                           const empAName=employees.find(e=>e.id===ext.empAId)?.name?.split(" ")[0]||"?";
                           const empBName=ext.empBId?employees.find(e=>e.id===ext.empBId)?.name?.split(" ")[0]||"?":null;
                           return (<span key={ei} style={{display:"inline-flex",alignItems:"center",gap:3,
-                            fontSize:8,fontWeight:700,padding:"1px 5px",borderRadius:3,
-                            background:"#7c3aed14",border:"1px solid #7c3aed40",color:"#7c3aed"}}>
-                            ⏱ {extPairDef?.id==="day"?"DAY":"NGT"}: <span style={{color:"#7c3aed"}}>{empAName}</span>
-                            {empBName&&<><span style={{color:"#64748b"}}>/</span><span style={{color:"#0e7490"}}>{empBName}</span></>}
+                            fontSize:9,fontWeight:700,padding:"1px 5px",borderRadius:3,
+                            background:"#7c3aed14",border:"1px solid #7c3aed40",color:"var(--ss-shift-third)"}}>
+                            ⏱ {extPairDef?.id==="day"?"DAY":"NGT"}: <span style={{color:"var(--ss-shift-third)"}}>{empAName}</span>
+                            {empBName&&<><span style={{color:"#64748b"}}>/</span><span style={{color:"var(--ss-accent)"}}>{empBName}</span></>}
                           </span>);
                         })}
-                        {cellFatigue.length>0&&<span style={{fontSize:8,fontWeight:700,color:"var(--ss-fatigue)",
+                        {cellFatigue.length>0&&<span style={{fontSize:9,fontWeight:700,color:"var(--ss-fatigue)",
                           background:"var(--ss-fatigue-18)",border:"1px solid var(--ss-fatigue-30)",padding:"1px 5px",borderRadius:3}}>
                           ⚠ FATIGUE</span>}
                       </div>
@@ -16723,9 +17185,9 @@ function ScheduleGrid({ onOpenTestModal }) {
                       const is16h = adjShifts.some(otherId => getAsgn(day,otherId).some(x=>x.employeeId===a.employeeId));
                       const hoInto = handoffs.find(h => h.day === day && h.targetShiftId === shift.id && h.employeeId === a.employeeId);
                       const hoFrom = handoffs.find(h => handoffSourceDay(h) === day && h.sourceShiftId === shift.id && h.employeeId === a.employeeId);
-                      const borderCol = hasFatigue?"var(--ss-fatigue-60)":hasReqViol?"var(--ss-danger-60)":hasPrefWarn?"var(--ss-warning-50)":isOnCallSlot?"var(--ss-warning-60)":pC(a.position,t)+"30";
-                      const bgCol     = hasFatigue?"var(--ss-fatigue-18)":hasReqViol?"var(--ss-danger-0d)":hasPrefWarn?"var(--ss-warning-0a)":pC(a.position,t)+"15";
-                      const dotCol    = hasFatigue?"var(--ss-fatigue)":pC(a.position,t);
+                      const borderCol = hasFatigue?"var(--ss-fatigue-60)":hasReqViol?"var(--ss-danger-60)":hasPrefWarn?"var(--ss-warning-50)":isOnCallSlot?"var(--ss-warning-60)":"transparent";
+                      const bgCol     = hasFatigue?"var(--ss-fatigue-18)":hasReqViol?"var(--ss-danger-0d)":hasPrefWarn?"var(--ss-warning-0a)":"var(--ss-role-bg)";
+                      const roleColor = isSMDual?"var(--ss-medical)":pC(a.position,t);
                       const isSwapSelected = swapSource?.employeeId===a.employeeId && swapSource?.day===day && swapSource?.shiftId===shift.id;
                       const isSwapBlocked  = swapSource && !isSwapSelected && isSwapHardBlocked(a.employeeId, day, shift.id, a.position);
                       const isSwapTarget   = swapSource && !isSwapSelected && !isSwapBlocked;
@@ -16788,54 +17250,48 @@ function ScheduleGrid({ onOpenTestModal }) {
                           }}
                           onClick={!isReadOnly ? (e=>handleChipClick(a.employeeId,day,shift.id,a.position,e)) : undefined}
                           title={buildTooltip(a.employeeId, day, shift.id, a.position)}
-                          style={{display:"flex",alignItems:"center",gap:5,padding:"4px 6px",
-                            background:swapBg,border:swapBorder,borderRadius:4,fontSize:11,
-                            opacity:swapOpacity,overflow:"hidden",minWidth:0,
-                            cursor:isReadOnly?"default":isSwapBlocked?"not-allowed":!swapSource&&!subSource?"grab":"pointer",
-                            transition:"opacity .15s, border .1s, background .1s"}}>
-                          <span style={{width:6,height:6,borderRadius:"50%",background:dotCol,flexShrink:0}}/>
-                          <span style={{flex:1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",
-                            fontWeight:600,fontSize:10,
-                            color:isSwapSelected?"#f59e0b":isSwapTarget?"#22c55e":emp?.employmentType==="on-call"?"#f97316":emp?.employmentType==="part-time"?"#22c55e":undefined}}>{getName(a.employeeId)}</span>
-                          {is16h&&(
-                            <span style={{fontSize:7,fontWeight:800,
-                              color:"#ea580c",background:"#ea580c18",border:"1px solid #ea580c50",
-                              padding:"0 3px",borderRadius:2,flexShrink:0,letterSpacing:".03em"}}
-                              title="16-hour double shift">16h</span>
-                          )}
-                          {a.waiver&&(
-                            <span style={{fontSize:7,fontWeight:800,
-                              color:"#0d9488",background:"#0d948818",border:"1px solid #0d948850",
-                              padding:"0 3px",borderRadius:2,flexShrink:0,letterSpacing:".03em"}}
-                              title={a.waiver.note || "One-time ask agreed with the employee"}>1×</span>
-                          )}
-                          {hoFrom&&(
-                            <span style={{fontSize:7,fontWeight:800,
-                              color:"#6366f1",background:"#6366f118",border:"1px solid #6366f150",
-                              padding:"0 3px",borderRadius:2,flexShrink:0,letterSpacing:".03em"}}
-                              title={`${hoFrom.type === "late-stay" ? "Stays late" : "Arrives early"} → ${hoFrom.targetShiftId} (+${HANDOFF_HOURS}h)`}>+{HANDOFF_HOURS}h</span>
-                          )}
-                          {hasFatigue&&<span style={{fontSize:8,color:"var(--ss-fatigue)",fontWeight:800,flexShrink:0}}
-                            title="Fatigue warning">⚠</span>}
-                          {!hasFatigue&&hasPrefWarn&&<span style={{fontSize:8,color:hasReqViol?"var(--ss-danger)":"var(--ss-warning)",fontWeight:800,flexShrink:0}} title={prefViolations.map(v=>v.msg).join("; ")}>⚠</span>}
-                          {(()=>{
-                            if(emp?.employmentType!=="full-time") return null;
-                            const h = calcHours(a.employeeId, displaySchedule, extShifts, handoffs);
-                            const col = h >= 48 ? "var(--ss-danger)" : h >= 40 ? "var(--ss-scale)" : h > 0 ? "var(--ss-warning)" : "var(--ss-text-dim)";
-                            const tip = h+"h this week";
-                            return (
-                              <span style={{fontSize:8,fontWeight:800,color:col,flexShrink:0,
-                                background:col+"18",border:"1px solid "+col+"40",
-                                padding:"0 3px",borderRadius:2,letterSpacing:".02em",
-                                minWidth:22,textAlign:"center"}}
-                                title={tip}>
-                                {h}h
-                              </span>
-                            );
-                          })()}
-                          <span style={{fontSize:9,color:isSMDual?"var(--ss-medical)":pC(a.position,t),fontWeight:700,flexShrink:0}}>{isSMDual?"S&M":a.position.substring(0,3).toUpperCase()}</span>
+                          className="ss-assignment-chip"
+                          style={{"--ss-role":roleColor,background:swapBg,border:swapBorder,opacity:swapOpacity,
+                            cursor:isReadOnly?"default":isSwapBlocked?"not-allowed":!swapSource&&!subSource?"grab":"pointer"}}>
+                          <span className="ss-person" style={{
+                            color:isSwapSelected?"#f59e0b":isSwapTarget?"#22c55e":emp?.employmentType==="on-call"?"var(--ss-fatigue)":emp?.employmentType==="part-time"?"var(--ss-scale)":undefined}}>{getName(a.employeeId)}</span>
+                          <div className="ss-duty-detail">
+                            <span className="ss-duty-role">{isSMDual?"S&M":a.position}</span>
+                            {is16h&&(
+                              <span style={{fontSize:9,fontWeight:800,
+                                color:"#ea580c",background:"#ea580c18",border:"1px solid #ea580c50",
+                                padding:"0 3px",borderRadius:2,flexShrink:0,letterSpacing:".03em"}}
+                                title="16-hour double shift">16h</span>
+                            )}
+                            {a.waiver&&(
+                              <span style={{fontSize:9,fontWeight:800,
+                                color:"#0d9488",background:"#0d948818",border:"1px solid #0d948850",
+                                padding:"0 3px",borderRadius:2,flexShrink:0,letterSpacing:".03em"}}
+                                title={a.waiver.note || "One-time ask agreed with the employee"}>1×</span>
+                            )}
+                            {hoFrom&&(
+                              <span style={{fontSize:9,fontWeight:800,
+                                color:"#6366f1",background:"#6366f118",border:"1px solid #6366f150",
+                                padding:"0 3px",borderRadius:2,flexShrink:0,letterSpacing:".03em"}}
+                                title={`${hoFrom.type === "late-stay" ? "Stays late" : "Arrives early"} → ${hoFrom.targetShiftId} (+${HANDOFF_HOURS}h)`}>+{HANDOFF_HOURS}h</span>
+                            )}
+                            {hasFatigue&&<span style={{fontSize:11,color:"var(--ss-fatigue)",fontWeight:800,flexShrink:0}}
+                              title="Fatigue warning">⚠</span>}
+                            {!hasFatigue&&hasPrefWarn&&<span style={{fontSize:11,color:hasReqViol?"var(--ss-danger)":"var(--ss-warning)",fontWeight:800,flexShrink:0}} title={prefViolations.map(v=>v.msg).join("; ")}>⚠</span>}
+                            {(()=>{
+                              if(emp?.employmentType!=="full-time") return null;
+                              const h = calcHours(a.employeeId, displaySchedule, extShifts, handoffs);
+                              const col = h >= 48 ? "var(--ss-danger)" : h >= 40 ? "var(--ss-scale)" : h > 0 ? "var(--ss-warning)" : "var(--ss-text-dim)";
+                              const tip = h+"h this week";
+                              return (
+                                <span className="ss-hours" style={{"--ss-hour-color":col}} title={tip}>
+                                  {h}h
+                                </span>
+                              );
+                            })()}
+                          </div>
                           {!isReadOnly&&<button onClick={(e)=>{e.stopPropagation();removeAsgn(day,shift.id,a.employeeId);}} title="Remove from this shift" aria-label="Remove from this shift"
-                            style={{background:"transparent",border:"none",color:"var(--ss-text-dim)",cursor:"pointer",fontSize:10,padding:"0 2px",lineHeight:1}}>✕</button>}
+                            className="ss-remove">{Icon("x",{size:13})}</button>}
                         </div>
                         {}
                         {!isReadOnly && !swapSource && !subSource &&
@@ -16970,19 +17426,14 @@ function ScheduleGrid({ onOpenTestModal }) {
                     })}
 
                     {!isReadOnly&&!st.isFull&&!isEd&&(
-                      <button onClick={()=>setEditingCell({day,shiftId:shift.id})}
-                        style={{background:"var(--ss-accent-10)",border:"1px dashed var(--ss-border)",borderRadius:4,
-                          color:"var(--ss-text-dim)",cursor:"pointer",fontSize:11,padding:"4px 0",fontFamily:"inherit",
-                          transition:"all .2s",marginTop:"auto"}}
-                        onMouseEnter={e=>{e.target.style.borderColor="var(--ss-accent)";e.target.style.color="var(--ss-accent)";}}
-                        onMouseLeave={e=>{e.target.style.borderColor="var(--ss-border)";e.target.style.color="var(--ss-text-dim)";}}>
+                      <button className="ss-add-duty" onClick={()=>setEditingCell({day,shiftId:shift.id})}>
                         + Add ({asgn.length}/{max})
                       </button>
                     )}
                     {(hasUnfillableGap||(asgn.length>0&&!st.ok))&&!isEd&&(st.missing.length>0)&&(
                       <button onClick={()=>suggestExtShifts(day)}
                         style={{background:"#7c3aed14",border:"1px dashed #7c3aed50",borderRadius:4,
-                          color:"#7c3aed",cursor:"pointer",fontSize:10,padding:"3px 0",fontFamily:"inherit",
+                          color:"var(--ss-shift-third)",cursor:"pointer",fontSize:10,padding:"3px 0",fontFamily:"inherit",
                           marginTop:"auto",fontWeight:700,transition:"background .2s"}}
                         onMouseEnter={e=>{e.currentTarget.style.background="#7c3aed28";}}
                         onMouseLeave={e=>{e.currentTarget.style.background="#7c3aed14";}}>
@@ -17012,7 +17463,7 @@ function ScheduleGrid({ onOpenTestModal }) {
                       </div>
                     )}
                     {st.isFull&&st.ok&&cellFatigue.length===0&&(
-                      <div style={{fontSize:9,color:"var(--ss-scale)",textAlign:"center",marginTop:"auto",fontWeight:700,letterSpacing:".05em"}}>● FULL</div>
+                      <div className="ss-full">{Icon("check",{size:12})} FULL</div>
                     )}
                   </div>
                 );
@@ -17020,14 +17471,8 @@ function ScheduleGrid({ onOpenTestModal }) {
             </div>
           ))}
 
-          {}
-          <div style={{display:"grid",gridTemplateColumns:"64px repeat(7,1fr)",gap:2,marginTop:4}}>
-            <div style={{display:"flex",alignItems:"center",justifyContent:"center",
-              background:"var(--ss-surface-alt)",borderRadius:4,padding:"6px 4px"}}>
-              <span style={{fontSize:8,fontWeight:700,color:"var(--ss-text-dim)",
-                textTransform:"uppercase",letterSpacing:".06em",
-                writingMode:"vertical-rl",transform:"rotate(180deg)"}}>Daily</span>
-            </div>
+          <div className="ss-grid-week ss-daily">
+            <div className="ss-grid-caption">Daily</div>
             {DAYS.map(day => {
               const rows = SHIFTS.map(shift => {
                 const base      = getSlotCount(day, shift.id);
@@ -17035,7 +17480,7 @@ function ScheduleGrid({ onOpenTestModal }) {
                 const total = st.count;
                 const isEmpty   = total === 0;
                 const color     = isEmpty
-                  ? "var(--ss-text-dim)"
+                  ? "var(--ss-caption)"
                   : !st.isFull
                     ? "var(--ss-danger)"
                     : !st.ok
@@ -17047,19 +17492,12 @@ function ScheduleGrid({ onOpenTestModal }) {
               const anyWarning = !anyDanger && rows.some(r => !r.isEmpty && !r.st.ok);
               const borderColor = anyDanger ? "var(--ss-danger)" : anyWarning ? "var(--ss-warning)" : "var(--ss-border)";
               return (
-                <div key={day} style={{background:"var(--ss-surface)",borderRadius:4,
-                  padding:"5px 8px",display:"flex",flexDirection:"column",gap:3,
-                  border:"1px solid "+borderColor}}>
+                <div key={day} className="ss-day-summary" style={{borderTopColor:borderColor}}>
                   {rows.map(({shift,base,total,st,color,isEmpty}) => (
-                    <div key={shift.id} style={{display:"flex",alignItems:"center",gap:3}}>
-                      <span style={{fontSize:8,fontWeight:700,color:sC(shift.id),
-                        letterSpacing:".03em",minWidth:20,flexShrink:0}}>
-                        {shift.label.replace(" Shift","")}
-                      </span>
-                      <span style={{fontSize:10,fontWeight:700,color,marginLeft:"auto",lineHeight:1}}>
-                        {total}/{base}
-                      </span>
-                      <span style={{fontSize:8,lineHeight:1,width:8,textAlign:"center",flexShrink:0}}>
+                    <div key={shift.id}>
+                      <span style={{color:sC(shift.id)}}>{shift.label.replace(" Shift","")}</span>
+                      <strong style={{color}}>{total}/{base}</strong>
+                      <span>
                         {!isEmpty && !st.isFull
                           ? <span style={{color:"var(--ss-danger)"}}>✗</span>
                           : !isEmpty && !st.ok
@@ -17080,7 +17518,7 @@ function ScheduleGrid({ onOpenTestModal }) {
       )}
 
       {}
-      {!isReadOnly && <p style={{fontWeight:700,color:currentPublished ? "var(--ss-scale)" : "var(--ss-warning)"}}>
+      {!isReadOnly && <p className="ss-publication-state" style={{fontWeight:700,color:currentPublished ? "var(--ss-scale)" : "var(--ss-warning)"}}>
         {currentPublished ? `Published snapshot matches this draft — ${currentPublished.publishedAt}` : "DRAFT — not currently published"}
       </p>}
       {autoFillProgress?.engine==='optimizer' && <OptimizerPanel progress={autoFillProgress} onPause={()=>{autoFillCancelRef.current=true;}}
@@ -17253,55 +17691,7 @@ function ScheduleGrid({ onOpenTestModal }) {
         {}
         <div style={{display:"flex",gap:10,flexWrap:"wrap",justifyContent:"center",alignItems:"center"}}>
         {!isReadOnly && <>
-          <button onClick={undo} disabled={!undoStack.length} title="Undo (Ctrl+Z)"
-            style={{background:"transparent",border:"1px solid var(--ss-border)",
-              color:undoStack.length?"var(--ss-text-muted)":"var(--ss-border)",
-              padding:"9px 14px",borderRadius:6,cursor:undoStack.length?"pointer":"default",
-              fontSize:13,fontFamily:"inherit",opacity:undoStack.length?1:0.4,
-              display:"flex",alignItems:"center",gap:5,transition:"color .15s,border-color .15s"}}
-            onMouseEnter={e=>{if(undoStack.length){e.currentTarget.style.borderColor="var(--ss-accent)";e.currentTarget.style.color="var(--ss-accent)";}}}
-            onMouseLeave={e=>{e.currentTarget.style.borderColor="var(--ss-border)";e.currentTarget.style.color=undoStack.length?"var(--ss-text-muted)":"var(--ss-border)";}}>
-            ↩ <span style={{fontSize:10}}>{undoStack.length||""}</span>
-          </button>
-          <button onClick={redo} disabled={!redoStack.length} title="Redo (Ctrl+Y)"
-            style={{background:"transparent",border:"1px solid var(--ss-border)",
-              color:redoStack.length?"var(--ss-text-muted)":"var(--ss-border)",
-              padding:"9px 14px",borderRadius:6,cursor:redoStack.length?"pointer":"default",
-              fontSize:13,fontFamily:"inherit",opacity:redoStack.length?1:0.4,
-              display:"flex",alignItems:"center",gap:5,transition:"color .15s,border-color .15s"}}
-            onMouseEnter={e=>{if(redoStack.length){e.currentTarget.style.borderColor="var(--ss-accent)";e.currentTarget.style.color="var(--ss-accent)";}}}
-            onMouseLeave={e=>{e.currentTarget.style.borderColor="var(--ss-border)";e.currentTarget.style.color=redoStack.length?"var(--ss-text-muted)":"var(--ss-border)";}}>
-            ↪ <span style={{fontSize:10}}>{redoStack.length||""}</span>
-          </button>
-          {autoFillRunning ? (
-            <div style={{display:"flex",alignItems:"center",gap:10}}>
-              <button onClick={()=>{ autoFillCancelRef.current = true; }}
-                style={{background:"var(--ss-danger)",color:"#fff",border:"none",
-                  padding:"9px 18px",borderRadius:6,cursor:"pointer",fontSize:12,fontWeight:600,fontFamily:"inherit",
-                  display:"flex",alignItems:"center",gap:8}}>
-                <span style={{display:"inline-block",width:10,height:10,background:"#fff",borderRadius:2}}/>
-                {autoFillProgress?.engine==='complete'?'Pause':'Stop'}
-              </button>
-              {autoFillProgress && (autoFillProgress.engine==='complete' ? autoFillProgress.hasBest : autoFillProgress.attempt > 0) && (
-                <button onClick={()=>{ if(autoFillProgress.engine==='complete') completeSearchRef.current?.useBest?.(); else autoFillUseBestRef.current = true; }}
-                  className="ss-btn ss-btn-md ss-btn-success">Use best now</button>
-              )}
-              {autoFillProgress && autoFillProgress.engine!=='complete' && (
-                <span style={{fontSize:11,color:"var(--ss-text-dim)"}}>
-                  Attempt {autoFillProgress.attempt}
-                  {autoFillProgress.bestErrors > 0
-                    ? ` — best: ${autoFillProgress.bestErrors} error${autoFillProgress.bestErrors!==1?"s":""}`
-                    + (autoFillProgress.bestWarns > 0 ? `, ${autoFillProgress.bestWarns} warn${autoFillProgress.bestWarns!==1?"s":""}` : "")
-                    : ` — ✓ complete week (${autoFillProgress.bestOvertime}h overtime); next: searching for a better one`}
-                  {autoFillProgress.relays ? " · trying swings, splits and handoffs for the remaining gaps" : ""}
-                </span>
-              )}
-            </div>
-          ) : (
-            <button onClick={()=>runAutoFill()} className="ss-btn ss-btn-md ss-btn-success">{Icon("zap", {size:13, color:"#fff"})} AUTOFILL</button>
-          )}
-          <button disabled={!generationInputsReady || autoFillRunning || !!pendingProposal} onClick={()=>startCompleteSearch()} className="ss-btn ss-btn-md ss-btn-secondary"
-            title="Improve the current draft: complete search plus neighborhood rebuilds">Optimize</button>
+          {mobileView&&weekActions}
           <button onClick={runTargetedRepair} disabled={!generationInputsReady || autoFillRunning || !!pendingProposal} className="ss-btn ss-btn-md ss-btn-secondary">Repair current draft</button>
           <button onClick={runPreferenceImprovement} disabled={!generationInputsReady || autoFillRunning || !!pendingProposal} className="ss-btn ss-btn-md ss-btn-secondary">Improve preferences</button>
           <button disabled={hasDutyLocks(schedule,extShifts || [],handoffs || [])} title="Unlock duties before clearing this draft" onClick={()=>{pushUndo();resetWeekDraft();setEmpPatterns({});setScheduleIssues(null);setScheduleStale(false);}} className="ss-btn ss-btn-md ss-btn-danger">{Icon("trash-2", {size:13, color:"var(--ss-danger)"})} Clear</button>
@@ -17311,12 +17701,7 @@ function ScheduleGrid({ onOpenTestModal }) {
             style={{color:"#7c3aed",borderColor:"#7c3aed55"}}>
             {Icon("timer", {size:13, color:"#7c3aed"})} Pair Shifts
           </button>
-          <button onClick={()=>setCallOffOpen({})}
-            title="Someone called off — get a ranked list of who to call for a replacement"
-            className="ss-btn ss-btn-md ss-btn-secondary"
-            style={{color:"var(--ss-accent)",borderColor:"var(--ss-accent-55)"}}>
-            {Icon("phone-call", {size:13, color:"var(--ss-accent)"})} Call-Off
-          </button>
+          {mobileView&&callOffAction}
           <ViolationMinimizeButton onClick={()=>setShowMinimize(true)}/>
           <button onClick={()=>setMobileView&&setMobileView(v=>!v)}
             title={mobileView?"Switch to desktop grid view":"Switch to mobile view"}
@@ -17698,7 +18083,7 @@ function TimeOffManager() {
   });
 
   return (
-    <div style={{maxWidth:900}}>
+    <div className="ss-subpage ss-leave" style={{maxWidth:"var(--ss-form-width,900px)"}}>
       <div style={{display:"flex",alignItems:"center",gap:12,marginBottom:20}}>
         <div>
           <div style={{fontSize:20,fontWeight:800,color:"var(--ss-text)",letterSpacing:"-.02em"}}>
@@ -19215,7 +19600,7 @@ function HelpPanel() {
   };
 
   return (
-    <div style={{maxWidth:860,margin:"0 auto",padding:"0 4px"}}>
+    <div className="ss-subpage ss-help" style={{maxWidth:860,margin:"0 auto",padding:"0 4px"}}>
       {/* Search bar */}
       <div style={{position:"sticky",top:0,zIndex:10,background:"var(--ss-bg)",paddingBottom:12,paddingTop:4}}>
         <div style={{position:"relative"}}>
@@ -19239,7 +19624,7 @@ function HelpPanel() {
         </div>
 
         {/* Category filter chips */}
-        <div style={{display:"flex",gap:6,flexWrap:"wrap",marginTop:10}}>
+        <div className="ss-filters" style={{display:"flex",gap:6,flexWrap:"wrap",marginTop:10}}>
           <button onClick={()=>setActiveCat(null)}
             style={{padding:"4px 12px",borderRadius:12,border:"1px solid "+(activeCat===null?"var(--ss-accent)":"var(--ss-border)"),
               background:activeCat===null?"var(--ss-accent-18)":"transparent",
@@ -19285,7 +19670,7 @@ function HelpPanel() {
             </div>
             <div style={{display:"flex",flexDirection:"column",gap:6}}>
               {articles.map(a => (
-                <div key={a.id}
+                <article key={a.id}
                   style={{background:"var(--ss-surface)",border:"1px solid var(--ss-border)",
                     borderRadius:8,padding:"12px 16px",
                     borderLeft:"3px solid "+(catColors[a.cat]||"var(--ss-accent)")+"60"}}>
@@ -19295,7 +19680,7 @@ function HelpPanel() {
                   <div style={{fontSize:12,color:"var(--ss-text-muted)",lineHeight:1.6}}>
                     <Highlight text={a.body}/>
                   </div>
-                </div>
+                </article>
               ))}
             </div>
           </div>
@@ -19335,7 +19720,7 @@ function SettingsPanel({ themeName, setThemeName, customTheme, setCustomTheme, m
   };
 
   const Section = ({ title, children }) => (
-    <div style={{ background: "var(--ss-surface)", border: "1px solid " + "var(--ss-border)", borderRadius: 8,
+    <div className="ss-settings-section" style={{ background: "var(--ss-surface)", border: "1px solid " + "var(--ss-border)", borderRadius: 8,
       padding: 20, marginBottom: 20 }}>
       <h3 style={{ margin: "0 0 16px", fontSize: 13, fontWeight: 700, color: "var(--ss-text-muted)",
         textTransform: "uppercase", letterSpacing: ".06em" }}>{title}</h3>
@@ -19348,7 +19733,7 @@ function SettingsPanel({ themeName, setThemeName, customTheme, setCustomTheme, m
       paddingBottom: 20, borderBottom: "1px solid " + "var(--ss-border)" }}>
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ fontWeight: 600, fontSize: 13, color: "var(--ss-text)", marginBottom: 4 }}>{label}</div>
-        <div style={{ fontSize: 11, color: "var(--ss-text-dim)", lineHeight: 1.5 }}>{desc}</div>
+        <div style={{ fontSize: "var(--ss-description-size,11px)", color: "var(--ss-text-dim)", lineHeight: 1.5 }}>{desc}</div>
       </div>
       <div style={{ flexShrink: 0, width: 200 }}>{children}</div>
     </div>
@@ -19385,9 +19770,9 @@ function SettingsPanel({ themeName, setThemeName, customTheme, setCustomTheme, m
     {id:"data",       label:"Data"},
   ];
   return (
-    <div>
+    <div className="ss-subpage ss-settings">
       {}
-      <div style={{display:"flex",gap:2,flexWrap:"wrap",marginBottom:20,
+      <div className="ss-filters" style={{display:"flex",gap:2,flexWrap:"wrap",marginBottom:20,
         borderBottom:"1px solid var(--ss-border)"}}>
         {SP_TABS.map(tab=>(
           <button key={tab.id} onClick={()=>setSettingsTab(tab.id)}
@@ -19702,7 +20087,9 @@ function ShiftSchedulerApp() {
   const extShifts=useMemo(()=>carryIn.length?[...(savedExtShifts || []),...carryIn]:savedExtShifts,[savedExtShifts,carryInKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const setWeekDraft=useCallback(update=>setActiveWeek(prev=>{
     const next=typeof update==='function'?update(prev):update;
-    return {...prev,...Object.fromEntries(['weekStart','schedule','extShifts','handoffs','trainingBlocks'].filter(k=>Object.hasOwn(next,k))
+    // Loading or clearing a whole week must also clear any prior week's call-offs.
+    return {...prev,...(Object.hasOwn(next,'weekStart') ? {callOffs:undefined} : {}),
+      ...Object.fromEntries(['weekStart','schedule','extShifts','handoffs','trainingBlocks','callOffs'].filter(k=>Object.hasOwn(next,k))
       .map(k=>[k,k==='extShifts'?withoutCarryIn(next[k]):next[k]]))};
   }),[setActiveWeek]);
   const setSchedule=useCallback(v=>setWeekDraft(p=>({schedule:typeof v==='function'?v(p.schedule):v})),[setWeekDraft]);
@@ -19952,7 +20339,7 @@ function ShiftSchedulerApp() {
       savedRosters, setSavedRosters,
     }}>
     <ScheduleCtx.Provider value={{
-      schedule, setSchedule,
+      schedule, setSchedule, callOffs:activeWeek.callOffs,
       extShifts, setExtShifts,
       trainingBlocks, setTrainingBlocks,
       weekStart, setWeekStart, setWeekDraft, resetWeekDraft, weekSwitchBusy, generationInputsReady,
@@ -19978,24 +20365,23 @@ function ShiftSchedulerApp() {
       showTestModal, setShowTestModal,
       mobileView, setMobileView,
     }}>
-      <div style={{minHeight:"100vh",fontFamily:"inherit"}}>
+      <div className={mobileView?undefined:"ss-desktop"} style={{minHeight:"100vh",fontFamily:"inherit","--ss-caption":customTheme?.textDim}}>
 
         {showTestModal&&<TestPopulationModal onGenerate={handleGenerateTest} onCancel={()=>setShowTestModal(false)}/>}
 
-        {}
-        <div style={{background:"var(--ss-surface)",borderBottom:"1px solid var(--ss-border)",
-          padding:mobileView?"8px 12px":"10px 28px",
-          display:"flex",alignItems:"center",justifyContent:"space-between",position:"relative"}}>
-          <div style={{display:"flex",alignItems:"center",gap:mobileView?8:12}}>
+        <div className="ss-topbar">
+        <div style={mobileView?{background:"var(--ss-surface)",borderBottom:"1px solid var(--ss-border)",
+          padding:"8px 12px",display:"flex",alignItems:"center",justifyContent:"space-between",position:"relative"}:{display:"contents"}}>
+          <div className="ss-brand" style={{display:"flex",alignItems:"center",gap:mobileView?8:12}}>
             <img src="logo-psi.avif" alt="PSI" style={{width:mobileView?32:44,height:mobileView?32:44,borderRadius:6,objectFit:"contain",flexShrink:0}}/>
             <div style={{display:"flex",flexDirection:"column",gap:0}}>
-              <h1 style={{margin:0,fontSize:mobileView?13:16,fontWeight:700,letterSpacing:"-.01em",lineHeight:1.3}}>
-                {mobileView?"PCA Filer City":"PCA Filer City Security Scheduler"}
+              <h1 style={{margin:0,fontSize:mobileView?13:17,fontWeight:700,letterSpacing:"-.01em",lineHeight:1.3}}>
+                {mobileView?"PCA Filer City":"Security Scheduler"}
               </h1>
-              <span style={{margin:0,fontSize:10,fontWeight:500,color:"var(--ss-text-dim)",letterSpacing:".04em"}}>{APP_VERSION}</span>
+              <span style={{margin:0,fontSize:mobileView?10:11,fontWeight:500,color:mobileView?"var(--ss-text-dim)":"var(--ss-text-muted)",letterSpacing:".04em"}}>{!mobileView&&"PCA Filer City · "}{APP_VERSION}</span>
             </div>
           </div>
-          <div style={{display:"flex",gap:6,alignItems:"center"}}>
+          <div className="ss-theme" style={{display:"flex",gap:6,alignItems:"center"}}>
             <div style={{position:"relative"}}>
               <div style={{display:"flex",border:"1px solid var(--ss-border)",borderRadius:6,overflow:"hidden"}}>
                 <button onClick={()=>setThemeName(p=>p==="dark"?"light":"dark")} title="Toggle dark/light theme"
@@ -20052,12 +20438,9 @@ function ShiftSchedulerApp() {
           </div>
         </div>
 
-        {}
-        <div style={{display:"flex",justifyContent:mobileView?"flex-start":"center",
-          padding:mobileView?"0 8px":"0 28px",
+        <nav aria-label="Main" style={mobileView?{display:"flex",justifyContent:"flex-start",padding:"0 8px",
           background:"var(--ss-surface)",borderBottom:"1px solid var(--ss-border)",
-          gap:0,overflowX:mobileView?"auto":"visible",
-          scrollbarWidth:"none",msOverflowStyle:"none",flexShrink:0}}>
+          overflowX:"auto",scrollbarWidth:"none",msOverflowStyle:"none",flexShrink:0}:undefined}>
           {[
             {id:"employees",icon:"users",label:"Employees"},
             {id:"schedule",icon:"calendar-days",label:"Schedule"},
@@ -20070,17 +20453,18 @@ function ShiftSchedulerApp() {
             const dashCount = tab.id==="dashboard"?(unmetReqs+(underHoursCount||0)+(fatigueCount||0)+(prefViolCount||0)):0;
             const toCount = tab.id==="timeoff"?(timeOffReqs||[]).filter(r=>r.status==="pending").length:0;
             return (
-            <button key={tab.id} onClick={()=>setActiveTab(tab.id)} style={{
+            <button key={tab.id} onClick={()=>setActiveTab(tab.id)} aria-current={isActive?"page":undefined}
+              aria-label={mobileView?tab.label:undefined} style={mobileView?{
               background:"transparent",
               border:"none",
               borderBottom:isActive?"2px solid var(--ss-accent)":"2px solid transparent",
               color:isActive?"var(--ss-accent)":"var(--ss-text-muted)",
-              padding:mobileView?"10px 12px":"10px 18px",cursor:"pointer",
-              fontSize:mobileView?16:12,fontWeight:isActive?600:500,fontFamily:"inherit",
+              padding:"10px 12px",cursor:"pointer",
+              fontSize:16,fontWeight:isActive?600:500,fontFamily:"inherit",
               letterSpacing:".03em",flexShrink:0,
               textTransform:"uppercase",transition:"all .15s",display:"flex",alignItems:"center",gap:7,
-              position:"relative"}}>
-              {!mobileView && Icon(tab.icon, {size:14, color:"currentColor"})}
+              position:"relative"}:undefined}>
+              {!mobileView && Icon(tab.icon, {size:16, color:"currentColor"})}
               {mobileView ? Icon(tab.icon, {size:18, color:"currentColor"}) : tab.label}
               {dashCount>0&&(
                 <span style={{background:"var(--ss-danger)",color:"#fff",fontSize:9,fontWeight:700,
@@ -20097,11 +20481,10 @@ function ShiftSchedulerApp() {
             </button>
             );
           })}
+        </nav>
         </div>
 
-        {}
-        <div style={{display:mobileView?"none":"flex",gap:16,padding:"7px 28px",justifyContent:"center",alignItems:"center",background:"var(--ss-bg)",
-          borderBottom:"1px solid var(--ss-border)",fontSize:11,flexWrap:"wrap"}}>
+        <div className="ss-stats" style={{display:mobileView?"none":"flex"}}>
           <span ref={rosterRef} style={{position:"relative"}}>
             <span
               onClick={()=>setRosterOpen(o=>!o)}
@@ -20333,10 +20716,15 @@ function ShiftSchedulerApp() {
           {fatigueCount>0&&<span style={{display:"inline-flex",alignItems:"center",gap:4}}>{Icon("alert-triangle", {size:12, color:"var(--ss-fatigue)"})}<span style={{color:"var(--ss-fatigue)",fontSize:10,fontWeight:600}}>FATIGUE</span> <span style={{color:"var(--ss-fatigue)",fontWeight:700}}>{fatigueCount}</span></span>}
           {prefViolCount>0&&<span style={{display:"inline-flex",alignItems:"center",gap:4}}>{Icon("alert-circle", {size:12, color:"var(--ss-warning)"})}<span style={{color:"var(--ss-warning)",fontSize:10,fontWeight:600}}>PREF</span> <span style={{color:"var(--ss-warning)",fontWeight:700}}>{prefViolCount}</span></span>}
           {savedWeeks.length>0&&<span style={{display:"inline-flex",alignItems:"center",gap:4}}>{Icon("save", {size:12, color:"var(--ss-text-muted)"})}<span style={{color:"var(--ss-text-muted)",fontSize:10,fontWeight:600}}>SAVED</span> <span style={{color:"var(--ss-accent)",fontWeight:700}}>{savedWeeks.length}</span></span>}
+          {activeTab==="schedule"&&!mobileView&&(
+            <button className="ss-btn ss-btn-secondary ss-sidebar-toggle" onClick={()=>setSidebarOpen(o=>!o)}
+              aria-expanded={sidebarOpen} title={sidebarOpen?"Close coverage sidebar":"Open coverage sidebar"}>
+              {Icon("panel-right", {size:15, color:"currentColor"})} Coverage
+            </button>
+          )}
         </div>
 
-        {}
-        <div style={{padding:mobileView?"10px 10px":"16px 28px"}}>
+        <div className="ss-content" style={mobileView?{padding:"10px 10px"}:undefined}>
           {storageErrors.length>0 && <div role="alert" style={{padding:12,border:'2px solid var(--ss-danger)',marginBottom:12}}><strong>Saved data needs attention. Publication is blocked.</strong><p>{[...new Set(storageErrors)].join(' ')}</p><p>Recent edits may only be in memory. Check storage space and restore a valid backup or retry the failed edit before closing the app.</p></div>}
           {activeTab==="employees"&&(
             <EmployeeManager onOpenTestModal={()=>setShowTestModal(true)}/>
@@ -20347,22 +20735,8 @@ function ShiftSchedulerApp() {
               <div style={{flex:1,minWidth:0}}>
                 <ScheduleGrid key={weekStart} onOpenTestModal={()=>setShowTestModal(true)}/>
               </div>
-              {}
-              <div style={{flexShrink:0,transition:"width .2s",
-                width:mobileView?0:sidebarOpen?260:36,overflow:"hidden",
-                borderLeft:mobileView?"none":"1px solid var(--ss-border)",marginLeft:mobileView?0:8,
-                background:"var(--ss-surface)",borderRadius:6}}>
-                <button onClick={()=>setSidebarOpen(o=>!o)}
-                  title={sidebarOpen?"Close coverage sidebar":"Open coverage sidebar"}
-                  style={{width:"100%",background:"none",border:"none",cursor:"pointer",
-                    padding:"10px 0",display:"flex",alignItems:"center",
-                    justifyContent:sidebarOpen?"flex-end":"center",
-                    paddingRight:sidebarOpen?10:0,
-                    color:"var(--ss-text-dim)",fontSize:13,fontFamily:"inherit",
-                    borderBottom:"1px solid var(--ss-border)"}}>
-                  {sidebarOpen?"▶ ":"◀"}
-                </button>
-                {sidebarOpen&&(()=>{
+              <div className="ss-sidebar" hidden={mobileView||!sidebarOpen}>
+                {!mobileView&&sidebarOpen&&(()=>{
                   const totalSlots = weekCoverage.reduce((n, c) => n + c.need, 0);
                   const filled = weekCoverage.reduce((n, c) => n + c.count, 0);
                   const pct         = totalSlots>0?Math.round(filled/totalSlots*100):0;
@@ -20375,35 +20749,35 @@ function ShiftSchedulerApp() {
                   })).sort((a,b)=>a.h-b.h);
                   const statRow = (label, val, col) => (
                     <div style={{display:"flex",justifyContent:"space-between",
-                      alignItems:"center",padding:"5px 12px",borderBottom:"1px solid var(--ss-border-40)"}}>
-                      <span style={{fontSize:10,color:"var(--ss-text-dim)"}}>{label}</span>
-                      <span style={{fontSize:11,fontWeight:700,color:col||"var(--ss-text)"}}>{val}</span>
+                      alignItems:"center",padding:"8px 14px",borderBottom:"1px solid var(--ss-border-40)"}}>
+                      <span style={{fontSize:12,color:"var(--ss-text-muted)"}}>{label}</span>
+                      <span style={{fontSize:13,fontWeight:700,color:col||"var(--ss-text)"}}>{val}</span>
                     </div>
                   );
                   return (
                     <div style={{padding:"6px 0"}}>
-                      <div style={{padding:"6px 12px 4px",fontSize:9,fontWeight:800,
-                        color:"var(--ss-text-dim)",letterSpacing:".08em"}}>COVERAGE</div>
+                      <div style={{padding:"6px 12px 4px",fontSize:11,fontWeight:800,
+                        color:"var(--ss-text-muted)",letterSpacing:".08em"}}>COVERAGE</div>
                       {statRow("Filled slots", filled+"/"+totalSlots, pct>=90?"var(--ss-scale)":pct>=70?"var(--ss-warning)":"var(--ss-danger)")}
                       {statRow("Coverage %", pct+"%", pct>=90?"var(--ss-scale)":pct>=70?"var(--ss-warning)":"var(--ss-danger)")}
                       {statRow("Under 40h", ftShort.length, ftShort.length>0?"var(--ss-danger)":"var(--ss-scale)")}
                       {statRow("Overtime", ftOver.length, ftOver.length>0?"var(--ss-warning)":"var(--ss-scale)")}
-                      <div style={{padding:"8px 12px 4px",fontSize:9,fontWeight:800,
-                        color:"var(--ss-text-dim)",letterSpacing:".08em",marginTop:4}}>HOURS BY EMPLOYEE</div>
+                      <div style={{padding:"8px 12px 4px",fontSize:11,fontWeight:800,
+                        color:"var(--ss-text-muted)",letterSpacing:".08em",marginTop:4}}>HOURS BY EMPLOYEE</div>
                       {ftHours.map(({name,h})=>(
-                        <div key={name} style={{padding:"3px 12px",display:"flex",
+                        <div key={name} style={{padding:"5px 14px",display:"flex",
                           justifyContent:"space-between",alignItems:"center"}}>
-                          <span style={{fontSize:10,color:"var(--ss-text-muted)",overflow:"hidden",
-                            textOverflow:"ellipsis",whiteSpace:"nowrap",maxWidth:150}}>{name}</span>
-                          <span style={{fontSize:10,fontWeight:700,flexShrink:0,
-                            color:h>=48?"var(--ss-danger)":h>=40?"var(--ss-scale)":h>0?"var(--ss-warning)":"var(--ss-text-dim)"}}>{h}h</span>
+                          <span style={{fontSize:12,color:"var(--ss-text-muted)",overflow:"hidden",
+                            textOverflow:"ellipsis",whiteSpace:"nowrap",maxWidth:"80%"}}>{name}</span>
+                          <span style={{fontSize:12,fontWeight:700,flexShrink:0,
+                            color:h>=48?"var(--ss-danger)":h>=40?"var(--ss-scale)":h>0?"var(--ss-warning)":"var(--ss-text-muted)"}}>{h}h</span>
                         </div>
                       ))}
                       <div style={{padding:"10px 12px 4px",borderTop:"1px solid var(--ss-border)",marginTop:4}}>
                         <button onClick={()=>setActiveTab("dashboard")}
                           style={{width:"100%",background:"var(--ss-accent-18)",border:"1px solid var(--ss-accent-40)",
                             color:"var(--ss-accent)",borderRadius:5,cursor:"pointer",padding:"6px 0",
-                            fontSize:10,fontWeight:700,fontFamily:"inherit"}}>Full Dashboard →</button>
+                            fontSize:12,fontWeight:700,fontFamily:"inherit"}}>Full Dashboard →</button>
                       </div>
                     </div>
                   );

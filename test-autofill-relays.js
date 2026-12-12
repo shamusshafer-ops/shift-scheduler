@@ -59,6 +59,12 @@ test('split eligibility allows the 2P–2A and 2A–2P shapes', () => {
   assert(!types(E('s', ['Guard'], {splitShiftEligible:true})).includes('swing_eligibility'));
 });
 
+test('a missing week ends the relay pass even when no work can be charged', () => {
+  const {relayInfo} = repairWithRelays({ns:{}}, context([E('a')]));
+  assert.equal(relayInfo.steps, 0);
+  assert.equal(relayInfo.done, true);
+});
+
 test('relay repair skips a gap no one could reach, without searching', () => {
   // Nobody holds Scale: Saturday first cannot get one by any arrangement.
   const roster = ['a','b','c'].map(id => E(id, ['Guard','Medical']));
@@ -87,7 +93,13 @@ test('relay repair closes a first-shift Scale gap with a 2P–2A / 2A–2P split
   const ctx = {...context(roster), relayTried:others, relayRepairMs:8000, relayGapMs:6000,
     searchInput:{weekStart:'2026-10-11', timeOffReqs:[], weekAvailability:null, history:[], empPatterns:{}, excludedIds:[], trainingBlocks:[]}};
   const input = {ns, autoExtShifts:[], handoffs:[], assignLog:{}};
-  const out = quiet(() => repairWithRelays(input, ctx));
+  const now = Date.now;
+  let clock = 0, out;
+  try {
+    Date.now = () => clock += 10000; // A delayed tick must not consume the search allowance.
+    out = quiet(() => repairWithRelays(input, ctx));
+  } finally { Date.now = now; }
+  assert(out.relayInfo.steps > 0 && out.relayInfo.steps <= 64000);
   assert(out.relayInfo.applied >= 1, JSON.stringify(out.relayInfo));
   for (const slot of [['Friday','second'], ['Friday','third'], ['Saturday','first'], ['Saturday','second']])
     assert(analyzeShiftCoverage(...slot, out.ns, roster, out.autoExtShifts, out.handoffs).ok, slot.join(' ') + ' covered');

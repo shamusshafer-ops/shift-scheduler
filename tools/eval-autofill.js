@@ -11,8 +11,7 @@
 //   node tools/eval-autofill.js --weeks 4 --grid      four rolling weeks, print each grid
 //   node tools/eval-autofill.js --roster file.json --seeds 1,2,3,4,5
 //
-// Searches are time-boxed, so run one measurement at a time: a busy CPU gives
-// worse weeks. Not a CI test.
+// The page's work limits also apply here. Run timings depend on CPU load.
 const fs = require('fs'), path = require('path');
 const REPO = path.join(__dirname, '..');
 const core = require(path.join(REPO, 'load-core'));
@@ -34,11 +33,9 @@ const html = fs.readFileSync(path.join(REPO, 'ShiftScheduler_latest loop.html'),
 const attemptSrc = html.slice(html.indexOf('    function* attemptSteps(jitter, withProactive = true) {'), html.indexOf('    // ── Commit best result to state'));
 if (!attemptSrc.startsWith('    function* attemptSteps')) throw new Error('runAutoFill attempt body not found');
 
-function seeded(seed) { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
 const quiet = f => { const l = console.log, w = console.warn; console.log = console.warn = () => {}; try { return f(); } finally { console.log = l; console.warn = w; } };
 
 function runWeek(employees, { cfg, weekStart, history = [], empPatterns = {}, seed = 1, attempts = 10 }) {
-  Math.random = seeded(seed);
   const empTimeOffDays = core.buildTimeOffAvailability([], weekStart, null);
   const ptoHoursByEmployee = {}, fairnessHistory = {};
   const enrichedPatterns = core.boundaryPatterns(history, weekStart, empPatterns);
@@ -49,12 +46,13 @@ function runWeek(employees, { cfg, weekStart, history = [], empPatterns = {}, se
       ...core.validateAssignmentPolicy(sched, employees, cfg, options), ...acct.issues,
       ...employees.flatMap(e => core.stretchIssues(e, sched, cfg, options))];
   };
-  const ctx = { schedule: {}, extShifts: core.carryInRecords(history, weekStart), handoffs: [], cfg, empTimeOffDays, source: employees,
+  const ctx = { attemptSeed: seed, schedule: {}, extShifts: core.carryInRecords(history, weekStart), handoffs: [], cfg, empTimeOffDays, source: employees,
     accountingRoster: employees, ptoHoursByEmployee, fairnessHistory, excludeSet: new Set(), enrichedPatterns, preservedSchedule: {},
     preservedHandoffs: [], swingDesig: {}, validateSchedule };
   const scope = new Proxy(ctx, { has: () => true, get: (t, k) => k === Symbol.unscopables ? undefined : (k in t ? t[k] : core[k] ?? global[k]) });
   const attempt = new Function('ctx', `with(ctx){ const attempt=(jitter,withProactive=true)=>{const s=attemptSteps(jitter,withProactive);let st;do{st=s.next();}while(!st.done);return st.value;};\n${attemptSrc}\n return attempt; }`)(scope);
   const repairContext = { source: employees, accountingRoster: employees, cfg, empTimeOffDays, ptoHoursByEmployee, enrichedPatterns, validateSchedule, fairnessHistory,
+    ...core.OPTIMIZER_MODES.balanced.repair,
     searchInput: { weekStart, timeOffReqs: [], weekAvailability: null, history, empPatterns, excludedIds: [], trainingBlocks: [] },
     ...JSON.parse(process.env.REPAIR_OPTS || '{}') };
   const finish = r => {
@@ -78,13 +76,8 @@ function runWeek(employees, { cfg, weekStart, history = [], empPatterns = {}, se
   }
   // As the page: once, on the best week, relay repair (one neighbourhood per tick).
   if (best.errors > 0) {
-    const relayTried = new Set(), started = Date.now(), total = Number(process.env.RELAY_TOTAL_MS) || 10000;
-    let r = best;
-    for (;;) {
-      const left = total - (Date.now() - started);
-      r = quiet(() => core.repairWithRelays(r, { ...repairContext, relayMaxGaps: 1, relayTried, relayRepairMs: Math.max(0, left) }));
-      if (r.relayInfo.done || left <= 0) break;
-    }
+    const started = Date.now(), total = Number(process.env.RELAY_TOTAL_MS) || 10000;
+    let r = quiet(() => core.repairWithRelays(best, { ...repairContext, relayRepairMs: total }));
     best.relayMs = Date.now() - started;
     r = finish(r);
     if (core.compareScheduleQuality(r.quality, best.quality) < 0) { r.attempt = best.attempt; r.relayMs = best.relayMs; best = r; }

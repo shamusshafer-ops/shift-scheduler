@@ -169,6 +169,82 @@ test('optimizer: a full-timer left short of 40 hours is completed by the shortfa
   assert(s.operators.shortfall.newBest >= 1);
 });
 
+test('optimizer: last full-timer reaches 40 through a linked overnight repair within the original round', () => {
+  // 6B's November draft, using one-based roster numbers. Employee 6 can
+  // only take Tuesday second. Its guard needs another shift to stay at 40.
+  const { employees, settings: cfg, excludedFromAutofill: excludedIds } = require('./fixtures/roster-2026-11-29.json');
+  const id = n => employees[n - 1].id;
+  const g = n => a(id(n)), m = n => a(id(n), 'Medical'), s = n => a(id(n), 'Scale'), sup = () => a(id(1), 'Supervisor');
+  const grid = [
+    [[g(14), g(11), g(9)],  [g(3), g(12)],       [g(10), g(8), g(4)]],
+    [[sup(), m(2), g(11), s(3)],  [m(12), g(14), s(4)], [s(9), g(8), g(7)]],
+    [[sup(), s(13), m(2), g(11)], [m(12), g(14), s(3)], [s(9), g(7), g(8)]],
+    [[sup(), s(13), m(2), g(14)], [s(3), m(12), g(6)],  [m(10), g(7), s(9)]],
+    [[sup(), s(4), m(2), g(13)],  [s(3), g(6), m(12)],  [g(7), g(10), s(9)]],
+    [[sup(), g(2), g(14), g(4)],  [g(6), g(12), g(13)], [g(7), g(10), g(9)]],
+    [[g(13), g(11), g(2)],  [g(6), g(1)],        [g(10), g(8), g(4)]],
+  ];
+  const ns = Object.fromEntries(grid.flatMap((row, i) => row.map((list, j) => [c.DAYS[i] + '__' + c.SHIFTS[j].id, list])));
+  const handoffs = ['Sunday', 'Saturday'].flatMap(day => [
+    { day, employeeId: id(8), type: 'early-arrival', position: 'Guard', sourceShiftId: 'third', targetShiftId: 'second', hours: 4 },
+    { day, employeeId: id(11), type: 'late-stay', position: 'Guard', sourceShiftId: 'first', targetShiftId: 'second', hours: 4 },
+  ]);
+  const initial = { ns, handoffs, autoExtShifts: [] };
+  const searchInput = { employees, cfg, excludedIds, weekStart: '2026-11-29' };
+  const repair = nodes => run(c.createScheduleOptimizer(c.hydrateOptimizerConfig({
+    initial, searchInput, globalSearch: false, operators: ['shortfall'], maxIterations: 1, budgets: { regionNodes: [nodes] },
+  })));
+  const small = repair(200);
+  assert.equal(small.best.quality[c.QUALITY.shortfall], 8);
+  assert(small.regionNodes <= 200, 'the linked attempts share the same budget');
+  const result = repair(800), w = result.best.week;
+  assert.equal(result.iterations, 1);
+  assert.equal(result.operators.shortfall.nodes, result.regionNodes);
+  assert(result.regionNodes > 200 && result.regionNodes <= 800);
+  assert(result.best.complete && !result.best.errors);
+  assert.equal(result.best.quality[c.QUALITY.overtime], 24);
+  assert.equal(result.best.quality[c.QUALITY.doubles], 0);
+  assert(w.ns.Tuesday__second.some(row => row.employeeId === id(6)));
+  assert(!c.collectCoverageIntervals(w.ns, w.autoExtShifts, w.handoffs).some(i => excludedIds.includes(i.employeeId)));
+});
+
+test('optimizer: one extended day can reach the October 48-hour week without reopening a second day', () => {
+  const { employees, cfg } = SCENARIOS['real-current']();
+  // October 11 draft with 56 OT hours. Roster numbers start at one.
+  const id = n => employees[n - 1].id;
+  const grid = [
+    [[11, 1, 9],      [3, 8],     [10, 4, 12]],
+    [[1, 2, 3, 11],   [4, 5, 12], [7, 9, 8]],
+    [[1, 2, 13, 3],   [6, 12],    [7, 9, 8]],
+    [[1, 2, 13, 12],  [6, 3],     [7, 10, 9]],
+    [[1, 13, 2, 11],  [6, 12, 3], [7, 10, 4]],
+    [[1, 11, 13, 2],  [6, 8, 9],  [7, 10, 4]],
+    [[13, 11, 2],     [6, 8, 9],  [10, 4, 12]],
+  ];
+  const ns = Object.fromEntries(grid.flatMap((row, i) => row.map((list, j) => [
+    c.DAYS[i] + '__' + c.SHIFTS[j].id,
+    list.map(n => a(id(n), n === 1 && list.length === 4 ? 'Supervisor' : 'Guard')),
+  ])));
+  // Only Wednesday's handoffs are editable, independent of the random day ordering.
+  const handoffs = [['Tuesday', 13, 9], ['Wednesday', 12, 9], ['Sunday', 9, 12]].flatMap(([day, first, third]) => {
+    const common = { day, targetShiftId: 'second', hours: 4, position: 'Guard', locked: day !== 'Wednesday' };
+    return [{ ...common, employeeId: id(first), sourceShiftId: 'first', type: 'late-stay' },
+      { ...common, employeeId: id(third), sourceShiftId: 'third', type: 'early-arrival' }];
+  });
+  const rebuild = budgets => run(c.createScheduleOptimizer(c.hydrateOptimizerConfig({
+    initial: { ns, handoffs, autoExtShifts: [] }, globalSearch: false, operators: ['extended'], maxIterations: 1, budgets,
+    searchInput: { employees, cfg, weekStart: '2026-10-11' },
+  })));
+  const limited = rebuild({ regionNodes: [200, 400] });
+  assert.equal(limited.best.quality[c.QUALITY.overtime], 56, 'explicit node limits still apply');
+  const result = rebuild();
+  assert(result.best.complete && !result.best.errors);
+  assert.equal(result.best.quality[c.QUALITY.overtime], 48);
+  assert.equal(result.best.quality[c.QUALITY.doubles], 0);
+  assert.equal(result.operators.extended.tries, 1);
+  for (const key of Object.keys(ns)) if (!key.startsWith('Wednesday__')) assert.deepEqual(result.best.week.ns[key], ns[key]);
+});
+
 test('optimizer: a week whose overtime equals the floor is proven best without exhausting the search', () => {
   const roster = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'roster-2026-10-15.json'), 'utf8'));
   const week = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'roster-2026-10-15-week-48h.json'), 'utf8'));
@@ -193,8 +269,10 @@ test('overtime cap (Settings): a hard weekly limit for everyone, bent only by an
   assert(!types(x, ns, { ...cfg, maxOvertimeHours: 8 }).includes('overtime_cap'), '8h of overtime is within an 8h cap');
   const blocked = types({ ...x, overtimePref: 'blocked' }, ns, { ...cfg, maxOvertimeHours: 4 });
   assert(blocked.includes('no_overtime') && !blocked.includes('overtime_cap'), 'No OT is reported once, as No OT');
-  const waived = { ...ns, Saturday__first: [{ ...a('x', 'Guard', true), waiver: { rules: ['overtime_cap'], note: 'agreed one-time ask' } }] };
+  const ask = { ...a('x', 'Guard', true), waiver: { rules: ['overtime_cap'], note: 'agreed one-time ask' } };
+  const waived = { ...ns, Friday__first: [ask] };
   assert(!types(x, waived, { ...cfg, maxOvertimeHours: 4 }).includes('overtime_cap'), 'a manager-agreed waiver bends the cap for that duty');
+  assert(types(x, { ...ns, Saturday__first: [ask] }, { ...cfg, maxOvertimeHours: 4 }).includes('overtime_cap'), 'the other six duties still count as 48h against the 44h limit');
   assert.equal(c.weeklyHourCeiling(x, { maxOvertimeHours: 12 }), 52);
   assert.equal(c.weeklyHourCeiling({ ...x, overtimePref: 'blocked' }, { maxOvertimeHours: 12 }), 40);
   assert.equal(c.weeklyHourCeiling(x, {}), Infinity);

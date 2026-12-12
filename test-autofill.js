@@ -88,29 +88,9 @@ const ctxConsole = {
   error: (...a) => console.error('[vm]', ...a),
 };
 
-// Seeded PRNG → deterministic runs. buildAutoFill's SA phase calls Math.random,
-// so without seeding two identical code paths produce different schedules and
-// metric diffs are dominated by noise. We expose `reseed()` so each scenario
-// starts from the same PRNG state — otherwise scenario N's randomness depends
-// on how much entropy scenario N-1 consumed, which reintroduces noise.
-const rng = (() => {
-  let s = 0;
-  const random = () => {
-    s = (s + 0x6D2B79F5) >>> 0;
-    let t = s;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-  const reseed = (seed) => { s = seed >>> 0; };
-  return { random, reseed };
-})();
-const MathProxy = new Proxy(Math, {
-  get(target, prop) { return prop === 'random' ? rng.random : target[prop]; }
-});
+// Each scenario passes its seed directly to AutoFill.
 const SEEDS = (process.env.SEEDS || '12345,1,2,3,7,42,99,101,2026,31337')
   .split(',').map(s => parseInt(s.trim(), 10)).filter(n => !isNaN(n));
-rng.reseed(SEEDS[0]);
 
 const sandbox = {
   React:        ReactStub,
@@ -119,7 +99,7 @@ const sandbox = {
   localStorage: localStorageStub,
   console:      ctxConsole,
   // Globals that run-in-context doesn't auto-provide
-  Math: MathProxy,
+  Math,
   Date, Array, Object, String, Number, Boolean, Set, Map, WeakMap, WeakSet,
   JSON, Promise, Symbol, Error, RegExp, Proxy, Reflect,
   isNaN, isFinite, parseInt, parseFloat, encodeURIComponent, decodeURIComponent,
@@ -524,11 +504,11 @@ function repairGaps(ns, autoExtShifts, source, empTimeOffDays) {
 }
 
 // ── Single non-jitter attempt ─────────────────────────────────────────────
-function runAttempt(source, cfg, empTimeOffDays, empPatterns) {
+function runAttempt(source, cfg, empTimeOffDays, empPatterns, seed) {
   const t0 = Date.now();
   const proactiveExts = deployProactiveExtShifts(source, cfg, empTimeOffDays, []);
   const { schedule: ns, shiftsWorked } = buildAutoFill(
-    source, cfg, empTimeOffDays, empPatterns || {}, [...proactiveExts], false
+    source, cfg, empTimeOffDays, empPatterns || {}, [...proactiveExts], false, {seed}
   );
   const autoExtShifts = runReactiveExtLoop(ns, source, proactiveExts, shiftsWorked);
   // B2: targeted gap repair (+ C1 handoffs)
@@ -591,8 +571,7 @@ for (const sc of scenarios) {
 
   for (const seed of SEEDS) {
     try {
-      rng.reseed(seed);
-      const { ns, autoExtShifts, handoffs, elapsed } = runAttempt(sc.emps, cfg, null, {});
+      const { ns, autoExtShifts, handoffs, elapsed } = runAttempt(sc.emps, cfg, null, {}, seed);
       const score = scoreRun(ns, autoExtShifts, sc.emps, elapsed, handoffs);
       perSeed.push({ seed, ...Object.fromEntries(METRIC_FIELDS.map(f => [f, score[f]])) });
       for (const f of METRIC_FIELDS) totals[f] += score[f];

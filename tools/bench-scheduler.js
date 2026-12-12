@@ -3,8 +3,8 @@
 //
 // Replays the page's generation pipeline in Node (attempt loop with gap and
 // completion repair, overtime rebalance, preference swaps, one relay pass, then
-// the branch-and-bound complete search under a fixed NODE budget instead of the
-// page's wall-clock idle limit) over a set of scenarios and seeds, and measures
+// the optimizer under an explicit benchmark budget in place of the page's
+// round limits) over a set of scenarios and seeds, and measures
 // every result with the independent metrics below, so two versions of the app
 // are compared with the same measuring stick.
 //
@@ -169,7 +169,7 @@ function makePipeline(repo) {
   const hasOptimizer = typeof core.createScheduleOptimizer === 'function';
   function runWeek(employees, { cfg, weekStart, history = [], empPatterns = {}, timeOffReqs = [], seed = 1, attempts = 10, searchNodes = 4000,
     budget = 'nodes', seconds = 60, engine = 'auto', mode = 'balanced', extShifts: lockedExts = [] }) {
-    Math.random = seeded(seed);
+    if (!core.createScheduleRandom) Math.random = seeded(seed); // Support --repo on older checkouts.
     if (global.gc) global.gc();
     const heapStart = process.memoryUsage().heapUsed;
     let heapPeak = heapStart;
@@ -189,14 +189,15 @@ function makePipeline(repo) {
         ...employees.flatMap(e => core.stretchIssues(e, sched, cfg, options))];
     };
     const startExts = [...core.carryInRecords(history, weekStart), ...lockedExts];
-    const ctx = { schedule: {}, extShifts: startExts, handoffs: [], cfg, empTimeOffDays, source: employees,
+    const ctx = { attemptSeed: seed, schedule: {}, extShifts: startExts, handoffs: [], cfg, empTimeOffDays, source: employees,
       accountingRoster: employees, ptoHoursByEmployee, fairnessHistory, excludeSet: new Set(), enrichedPatterns, preservedSchedule: {},
       preservedHandoffs: [], swingDesig: {}, validateSchedule };
     const scope = new Proxy(ctx, { has: () => true, get: (t, k) => k === Symbol.unscopables ? undefined : (k in t ? t[k] : core[k] ?? global[k]) });
     const attempt = new Function('ctx', `with(ctx){ const attempt=(jitter,withProactive=true)=>{const s=attemptSteps(jitter,withProactive);let st;do{st=s.next();}while(!st.done);return st.value;};\n${attemptSrc}\n return attempt; }`)(scope);
     const searchInput = { weekStart, employees, cfg, schedule: {}, extShifts: startExts, handoffs: [], trainingBlocks: [], timeOffReqs, weekAvailability: null,
       history, empPatterns, excludedIds: [], fairnessHistory };
-    const repairContext = { source: employees, accountingRoster: employees, cfg, empTimeOffDays, ptoHoursByEmployee, enrichedPatterns, validateSchedule, fairnessHistory, searchInput };
+    const repairContext = { source: employees, accountingRoster: employees, cfg, empTimeOffDays, ptoHoursByEmployee, enrichedPatterns, validateSchedule, fairnessHistory, searchInput,
+      ...core.OPTIMIZER_MODES?.balanced?.repair };
     const qOpts = { empTimeOffDays, ptoHoursByEmployee, empPatterns: enrichedPatterns, fairnessHistory };
     const finish = r => {
       r = quiet(() => core.rebalanceOvertime(r, repairContext));
@@ -222,13 +223,7 @@ function makePipeline(repo) {
       if (plateau >= 3) break;
     }
     if (!complete(best)) {
-      const relayTried = new Set(), started = Date.now();
-      let r = best;
-      for (;;) {
-        const left = 10000 - (Date.now() - started);
-        r = quiet(() => core.repairWithRelays(r, { ...repairContext, relayMaxGaps: 1, relayTried, relayRepairMs: Math.max(0, left) }));
-        if (r.relayInfo.done || left <= 0) break;
-      }
+      let r = quiet(() => core.repairWithRelays(best, { ...repairContext, relayRepairMs: 10000 }));
       r = finish(r);
       if (core.compareScheduleQuality(r.quality, best.quality) < 0) best = r;
       if (firstValidAt == null && complete(best)) firstValidAt = Date.now();
