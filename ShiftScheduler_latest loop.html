@@ -3586,6 +3586,114 @@ function createScheduleOptimizer(config, runtime = {}) {
       operators: Object.fromEntries(Object.entries(stats).map(([k, v]) => [k, { tries: v.tries, improvements: v.improvements, newBest: v.newBest, pooled: v.pooled,
         ms: v.ms, nodes: v.nodes, weight: Math.round(v.weight * 100) / 100, level: v.level }])) };
   }
+  // One final, deterministic repair for a complete week. An unused part-timer
+  // can take a duty if two pairs of adjacent shifts trade qualified staff.
+  function* linkedOvertime() {
+    if (config.operators || !best?.complete || !remainingMs()) return;
+    const base = best.week, q = best.quality, ot = q[QUALITY.overtime];
+    if (ot < SHIFT_HOURS || q[QUALITY.coverage] || q[QUALITY.supervisorExtensions] || q[QUALITY.noDayOff] ||
+        ot <= (solverSnapshot?.optimization?.floorDetails?.floor ?? 0) || solverSnapshot?.optimization?.proven) return;
+    const active = roster.filter(e => !excluded.has(e.id) && !e.inTraining);
+    const hours = e => weeklyEmployeeHours(e, base.ns, base.autoExtShifts || [], base.handoffs || [], qOptions.ptoHoursByEmployee).workedHours;
+    const idle = active.filter(e => e.employmentType !== "full-time" && hours(e) === 0);
+    if (!idle.length) return;
+    const slots = ALL_SLOTS.map(s => cellKey(s.day, s.shiftId));
+    const people = new Map(active.map(e => [e.id, e]));
+    const rows = slots.map(k => (base.ns[k] || []).filter(a => !a.locked && a.position !== "Supervisor")
+      .map(a => people.get(a.employeeId)).filter(Boolean));
+    const menus = new Map();
+    function eligible(e, key) {
+      if (!menus.has(e)) {
+        const menu = searchCandidates([e], excluded, cfg, qOptions, qOptions.empTimeOffDays, qOptions.fairnessHistory);
+        menus.set(e, new Set(menu.filter(c => c.assignment && !c.handoffs.length && c.assignment.row.position !== "Supervisor").map(c => c.assignment.key)));
+      }
+      return menus.get(e).has(key);
+    }
+    const plans = [];
+    for (let a = 0; a + 1 < slots.length; a++) {
+      if (!remainingMs()) return;
+      if (!rows[a].some(e => hours(e) >= FT_MIN_HOURS + SHIFT_HOURS)) continue;
+      for (const pt of idle) if (eligible(pt, slots[a])) {
+        for (let b = 0; b + 1 < slots.length; b++) {
+          if (a === b || ALL_SLOTS[a].shiftId !== ALL_SLOTS[b].shiftId) continue;
+          if (!rows[b + 1].some(e => e.qualifications?.includes("Scale") && e.qualifications.includes("Medical") &&
+              !rows[a].includes(e) && eligible(e, slots[a]))) continue;
+          plans.push({ pt, a, b, common: rows[a].filter(e => rows[b].includes(e)).length });
+        }
+      }
+    }
+    if (!plans.length) return;
+    plans.sort((x, y) => x.a - y.a || y.common - x.common || x.b - y.b);
+    const before = repairMeasures(base);
+    let left = 200;
+    for (const { pt, a, b } of plans) {
+      if (left <= 0 || !remainingMs() || best.week !== base) return;
+      const keys = [a, a + 1, b, b + 1].sort((x, y) => x - y).map(i => slots[i]);
+      const fixed = destroy(base, new Set(keys));
+      if (fixed.targets.size > keys.length) continue; // Do not pull in another shift via a handoff.
+      const hourFloors = Object.fromEntries(roster.map(e => [e.id, e === pt ? SHIFT_HOURS : e.employmentType === "full-time" ? FT_MIN_HOURS : 0]));
+      const search = createCompleteScheduleSearch({ ...searchInput, schedule: fixed.ns, extShifts: fixed.autoExtShifts,
+        handoffs: fixed.handoffs, targetSlots: [...fixed.targets], restrictCandidatesToTargets: true, structuralGaps,
+        hourFloors, optimizeOvertime: true, allowTies: true, overtimeBudget: ot, withoutDayOffBudget: 0, supervisorExtensionBudget: 0 },
+        { candidateCache, secondary: w => quality(restoreLocks(w, base)), seedSecondary: q });
+      let visited = 0, r;
+      do {
+        yield;
+        if (!remainingMs() || best.week !== base) return;
+        r = search.advance({ maxSteps: left, timeSliceMs: remainingMs() });
+        regionNodes += r.nodes - visited;
+        left -= r.nodes - visited;
+        visited = r.nodes;
+      } while (r.status === "searching" && left > 0);
+      if (r.status === "searching" || !r.solution || !remainingMs()) continue;
+      const raw = restoreLocks(r.solution, base);
+      // Volunteers First may improve distribution at the expense of rest.
+      // Keep the unbalanced version available only within this repair.
+      for (const candidate of new Set([polish(raw), raw])) {
+        if (!remainingMs()) return;
+        if (weeklyEmployeeHours(pt, candidate.ns, candidate.autoExtShifts, candidate.handoffs, qOptions.ptoHoursByEmployee).workedHours < SHIFT_HOURS) continue;
+        const score = quality(candidate);
+        if (!leading(score) || score[QUALITY.overtime] >= ot || score[QUALITY.noDayOff] || score[QUALITY.supervisorExtensions] ||
+            score[QUALITY.doubles] > q[QUALITY.doubles] || score[QUALITY.recovery] > q[QUALITY.recovery]) continue;
+        const after = repairMeasures(candidate);
+        if (Object.keys(before.counts).some(k => after.counts[k] > before.counts[k]) ||
+            [...before.rested].some(id => !after.rested.has(id))) continue;
+        if (lockedDutyIssues(base.ns, candidate.ns, { extShifts: base.autoExtShifts, handoffs: base.handoffs },
+            { extShifts: candidate.autoExtShifts, handoffs: candidate.handoffs }).length || issuesOf(candidate).some(i => i.level === "error")) continue;
+        if (remainingMs() && offer(candidate, "rebuild:linkedOvertime", "Rebuilt (linked overtime)") === "best") return;
+      }
+    }
+  }
+  function repairMeasures(week) {
+    const { maxOvertime, overtimeOther, withoutKnown48hBreak } = weekComparisonDetails(week, roster, cfg, qOptions);
+    const counts = { maxOvertime, overtimeOther, withoutKnown48hBreak, no36: 0, isolated: 0, long: 0, quick: 0, deficit: 0 };
+    const rested = new Set(), intervals = collectCoverageIntervals(week.ns, week.autoExtShifts, week.handoffs);
+    const known = previousWeekKnownFrom(qOptions);
+    for (const e of roster) {
+      const own = intervals.filter(i => i.employeeId === e.id), pattern = qOptions.empPatterns[e.id] || {};
+      const p = employeeWorkPattern(e.id, own, pattern, known);
+      if (!p.blocks) continue;
+      if (p.breaks48) rested.add(e.id);
+      if (!p.breaks36) counts.no36++;
+      const prior = [...own.filter(i => i.carryIn), ...(pattern.prevWorkIntervals || [])];
+      const all = [...own, ...(pattern.prevWorkIntervals || [])];
+      const worked = d => all.some(i => i.start < (d + 1) * 24 && i.end > d * 24);
+      for (let d = 0; d < 6; d++) if (!worked(d) && worked(d - 1) && worked(d + 1)) counts.isolated++;
+      const blocks = mergeWorkBlocks(own.filter(i => !i.carryIn));
+      const previous = mergeWorkBlocks(prior).filter(b => b.end <= blocks[0].start);
+      let last = previous.at(-1);
+      for (const block of blocks) {
+        if (block.end - block.start > SHIFT_HOURS) counts.long++;
+        if (last && block.start - last.end < RECOVERY_TARGET_HOURS) {
+          counts.quick++;
+          counts.deficit += RECOVERY_TARGET_HOURS - (block.start - last.end);
+        }
+        last = block;
+      }
+    }
+    return { counts, rested };
+  }
+
   const solverActive = () => solver && solverSnapshot?.status === "searching";
   let turn = 0, round = null, rounds = 0, idleRounds = 0;
   // A browser slice can pause a round between batches. Only a completed
@@ -3613,10 +3721,11 @@ function createScheduleOptimizer(config, runtime = {}) {
     // Count solver-only rounds too, including an unfilled week with no rebuild.
     rounds++;
     idleRounds = best !== previous ? 0 : idleRounds + 1;
-    if (best?.complete && idleRounds >= (config.idleIterations ?? M.idleIterations)) {
-      status = "done"; stopReason = "idle";
-    } else if (rounds >= (config.maxIterations ?? M.maxIterations)) {
-      status = "done"; stopReason = "iteration-limit";
+    const idle = best?.complete && idleRounds >= (config.idleIterations ?? M.idleIterations);
+    if (idle || rounds >= (config.maxIterations ?? M.maxIterations)) {
+      yield* linkedOvertime();
+      if (!remainingMs()) return;
+      status = "done"; stopReason = idle ? "idle" : "iteration-limit";
     }
   }
   return {

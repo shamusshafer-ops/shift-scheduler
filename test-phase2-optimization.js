@@ -245,6 +245,53 @@ test('optimizer: one extended day can reach the October 48-hour week without reo
   for (const key of Object.keys(ns)) if (!key.startsWith('Wednesday__')) assert.deepEqual(result.best.week.ns[key], ns[key]);
 });
 
+test('optimizer: linked overtime saves eight hours without losing a 48-hour break', () => {
+  // The complete 7B November week, using one-based roster numbers.
+  const { employees, settings: cfg, excludedFromAutofill: excludedIds } = require('./fixtures/roster-2026-11-29.json');
+  const id = n => employees[n - 1].id;
+  const g = n => a(id(n)), m = n => a(id(n), 'Medical'), s = n => a(id(n), 'Scale'), sup = () => a(id(1), 'Supervisor');
+  const grid = [
+    [[g(14), g(11), g(9)],       [g(3), g(12)],         [g(10), g(8), g(4)]],
+    [[sup(), m(2), g(11), s(3)], [m(12), g(14), s(4)],  [s(9), g(8), g(7)]],
+    [[sup(), s(13), m(2), g(11)],[g(6), g(3), g(12)],   [s(9), g(7), g(8)]],
+    [[sup(), s(13), m(2), g(14)],[s(3), m(12), g(6)],   [g(7), g(10), g(4)]],
+    [[sup(), g(13), g(14), g(2)],[g(3), g(6), m(12)],   [g(7), g(10), s(9)]],
+    [[sup(), g(2), g(14), g(13)],[g(6), g(12), g(4)],   [g(7), g(10), g(9)]],
+    [[g(13), g(11), g(2)],       [g(6), g(9)],          [g(10), g(8), g(4)]],
+  ];
+  const ns = Object.fromEntries(grid.flatMap((row, i) => row.map((list, j) => [c.DAYS[i] + '__' + c.SHIFTS[j].id, list])));
+  const handoffs = ['Sunday', 'Saturday'].flatMap(day => [
+    { day, employeeId: id(8), type: 'early-arrival', position: 'Guard', sourceShiftId: 'third', targetShiftId: 'second', hours: 4 },
+    { day, employeeId: id(11), type: 'late-stay', position: 'Guard', sourceShiftId: 'first', targetShiftId: 'second', hours: 4 },
+  ]);
+  const initial = { ns, handoffs, autoExtShifts: [] };
+  const searchInput = { employees, cfg, excludedIds, weekStart: '2026-11-29' };
+  const make = () => c.createScheduleOptimizer(c.hydrateOptimizerConfig({
+    initial, searchInput, globalSearch: false, maxIterations: 1, budgets: { regionNodes: [1] },
+  }));
+  const result = run(make()), { week, quality, details } = result.best;
+  assert.equal(result.initialQuality[c.QUALITY.overtime], 24);
+  assert.equal(quality[c.QUALITY.overtime], 16);
+  assert.equal(quality[c.QUALITY.doubles], 0);
+  assert.equal(quality[c.QUALITY.recovery], 44);
+  assert.equal(details.quickTurnarounds, 4);
+  assert.equal(details.withoutKnown48hBreak, 5);
+  assert(result.best.complete && !result.best.errors);
+  assert(result.regionNodes <= 201);
+  const spans = w => c.collectCoverageIntervals(w.ns, w.autoExtShifts, w.handoffs);
+  assert(!spans(week).some(i => excludedIds.includes(i.employeeId)));
+  for (const e of employees) if (c.employeeWorkPattern(e.id, spans(initial)).breaks48)
+    assert(c.employeeWorkPattern(e.id, spans(week)).breaks48);
+  const ids = rows => rows.map(a => a.employeeId).sort();
+  const changed = Object.keys(ns).filter(k => ids(ns[k]).join() !== ids(week.ns[k]).join());
+  assert.deepEqual(changed, ['Monday__second', 'Monday__third', 'Friday__second', 'Friday__third']);
+  assert(week.ns.Monday__second.some(row => row.employeeId === id(5)));
+  ns.Friday__second.find(row => row.employeeId === id(12)).locked = true;
+  const locked = run(make());
+  assert(locked.regionNodes <= 201);
+  assert.deepEqual(locked.best.week.ns, ns);
+});
+
 test('optimizer: a week whose overtime equals the floor is proven best without exhausting the search', () => {
   const roster = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'roster-2026-10-15.json'), 'utf8'));
   const week = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'roster-2026-10-15-week-48h.json'), 'utf8'));
