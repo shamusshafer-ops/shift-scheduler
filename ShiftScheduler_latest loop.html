@@ -3586,8 +3586,7 @@ function createScheduleOptimizer(config, runtime = {}) {
       operators: Object.fromEntries(Object.entries(stats).map(([k, v]) => [k, { tries: v.tries, improvements: v.improvements, newBest: v.newBest, pooled: v.pooled,
         ms: v.ms, nodes: v.nodes, weight: Math.round(v.weight * 100) / 100, level: v.level }])) };
   }
-  // One final, deterministic repair for a complete week. An unused part-timer
-  // can take a duty if two pairs of adjacent shifts trade qualified staff.
+  // Final linked repairs share a single budget. Try unused part-timers first.
   function* linkedOvertime() {
     if (config.operators || !best?.complete || !remainingMs()) return;
     const base = best.week, q = best.quality, ot = q[QUALITY.overtime];
@@ -3596,7 +3595,9 @@ function createScheduleOptimizer(config, runtime = {}) {
     const active = roster.filter(e => !excluded.has(e.id) && !e.inTraining);
     const hours = e => weeklyEmployeeHours(e, base.ns, base.autoExtShifts || [], base.handoffs || [], qOptions.ptoHoursByEmployee).workedHours;
     const idle = active.filter(e => e.employmentType !== "full-time" && hours(e) === 0);
-    if (!idle.length) return;
+    const onCall = active.filter(e => e.employmentType === "on-call" && hours(e) === 2 * SHIFT_HOURS &&
+      !base.handoffs?.some(h => h.employeeId === e.id));
+    if (!idle.length && !onCall.length) return;
     const slots = ALL_SLOTS.map(s => cellKey(s.day, s.shiftId));
     const people = new Map(active.map(e => [e.id, e]));
     const rows = slots.map(k => (base.ns[k] || []).filter(a => !a.locked && a.position !== "Supervisor")
@@ -3610,7 +3611,7 @@ function createScheduleOptimizer(config, runtime = {}) {
       return menus.get(e).has(key);
     }
     const plans = [];
-    for (let a = 0; a + 1 < slots.length; a++) {
+    for (let a = 0; idle.length && a + 1 < slots.length; a++) {
       if (!remainingMs()) return;
       if (!rows[a].some(e => hours(e) >= FT_MIN_HOURS + SHIFT_HOURS)) continue;
       for (const pt of idle) if (eligible(pt, slots[a])) {
@@ -3622,16 +3623,56 @@ function createScheduleOptimizer(config, runtime = {}) {
         }
       }
     }
-    if (!plans.length) return;
     plans.sort((x, y) => x.a - y.a || y.common - x.common || x.b - y.b);
+    // Extend two on-call duties on adjacent days to 12 hours each. Refill the
+    // displaced work around them and consolidate a nearby split shift.
+    for (const pt of onCall) {
+      if (!remainingMs()) return;
+      const work = slots.map((_, i) => i).filter(i => rows[i].includes(pt));
+      if (work.length !== 2) continue;
+      const stays = searchCandidates([pt], excluded, cfg, qOptions, qOptions.empTimeOffDays, qOptions.fairnessHistory)
+        .filter(c => c.assignment && c.handoffs.length === 1 && c.handoffs[0].type === "late-stay")
+        .sort((x, y) => x.base.start - y.base.start);
+      if (stays.length !== 2 || stays[1].base.start - stays[0].base.start !== 24) continue;
+      const starts = stays.map(c => slots.indexOf(c.assignment.key));
+      if (starts.some((i, n) => work[n] !== i && work[n] !== i + 1)) continue;
+      const tail = starts[1] + 2;
+      if (tail >= slots.length) continue;
+      const needed = [...starts.filter((i, n) => i !== work[n]), ...starts.map(i => i + 1), tail];
+      if (needed.length > 4) continue; // Leave room for the split shift within five slots.
+      const split = [];
+      for (const [i, key] of slots.entries()) {
+        if (needed.includes(i) || ALL_SLOTS[i].shiftId !== ALL_SLOTS[tail - 1].shiftId) continue;
+        const halves = (base.handoffs || []).filter(h => cellKey(h.day, h.targetShiftId) === key);
+        if (halves.length === 2 && halves.every(h => !h.locked && h.hours === HANDOFF_HOURS && people.has(h.employeeId) &&
+            hours(people.get(h.employeeId)) > FT_MIN_HOURS)) split.push(i);
+      }
+      for (const i of split.sort((x, y) => Math.abs(x - tail) - Math.abs(y - tail) || x - y))
+        plans.push({ pt, stays, indices: [...needed, i] });
+    }
+    if (!plans.length) return;
     const before = repairMeasures(base);
     let left = 200;
-    for (const { pt, a, b } of plans) {
+    for (const { pt, a, b, stays, indices } of plans) {
       if (left <= 0 || !remainingMs() || best.week !== base) return;
-      const keys = [a, a + 1, b, b + 1].sort((x, y) => x - y).map(i => slots[i]);
+      const keys = (indices || [a, a + 1, b, b + 1]).sort((x, y) => x - y).map(i => slots[i]);
       const fixed = destroy(base, new Set(keys));
       if (fixed.targets.size > keys.length) continue; // Do not pull in another shift via a handoff.
-      const hourFloors = Object.fromEntries(roster.map(e => [e.id, e === pt ? SHIFT_HOURS : e.employmentType === "full-time" ? FT_MIN_HOURS : 0]));
+      const targetHours = stays ? 2 * (SHIFT_HOURS + HANDOFF_HOURS) : SHIFT_HOURS;
+      if (stays) {
+        // Temporary locks last only for this rebuild. restoreLocks removes them.
+        let seeded = fixed;
+        for (const duty of stays) {
+          seeded = completeSearchApply(seeded, { ...duty,
+            assignment: { ...duty.assignment, row: { ...duty.assignment.row, locked: true } },
+            handoffs: duty.handoffs.map(h => ({ ...h, locked: true })) });
+          if (!seeded) break;
+        }
+        if (!seeded) continue;
+        Object.assign(fixed, seeded);
+      }
+      const hourFloors = Object.fromEntries(roster.map(e => [e.id, e === pt ? targetHours :
+        e.employmentType === "full-time" ? FT_MIN_HOURS : stays ? Math.min(FT_MIN_HOURS, hours(e)) : 0]));
       const search = createCompleteScheduleSearch({ ...searchInput, schedule: fixed.ns, extShifts: fixed.autoExtShifts,
         handoffs: fixed.handoffs, targetSlots: [...fixed.targets], restrictCandidatesToTargets: true, structuralGaps,
         hourFloors, optimizeOvertime: true, allowTies: true, overtimeBudget: ot, withoutDayOffBudget: 0, supervisorExtensionBudget: 0 },
@@ -3645,18 +3686,26 @@ function createScheduleOptimizer(config, runtime = {}) {
         left -= r.nodes - visited;
         visited = r.nodes;
       } while (r.status === "searching" && left > 0);
-      if (r.status === "searching" || !r.solution || !remainingMs()) continue;
+      // At the node cap a seeded search may still be improving a complete
+      // solution. Only consider that whole week, subject to all checks below.
+      if ((!stays && r.status === "searching") || !r.solution || !remainingMs()) continue;
       const raw = restoreLocks(r.solution, base);
       // Volunteers First may improve distribution at the expense of rest.
       // Keep the unbalanced version available only within this repair.
       for (const candidate of new Set([polish(raw), raw])) {
         if (!remainingMs()) return;
-        if (weeklyEmployeeHours(pt, candidate.ns, candidate.autoExtShifts, candidate.handoffs, qOptions.ptoHoursByEmployee).workedHours < SHIFT_HOURS) continue;
+        if (weeklyEmployeeHours(pt, candidate.ns, candidate.autoExtShifts, candidate.handoffs, qOptions.ptoHoursByEmployee).workedHours < targetHours) continue;
         const score = quality(candidate);
         if (!leading(score) || score[QUALITY.overtime] >= ot || score[QUALITY.noDayOff] || score[QUALITY.supervisorExtensions] ||
-            score[QUALITY.doubles] > q[QUALITY.doubles] || score[QUALITY.recovery] > q[QUALITY.recovery]) continue;
+            score[QUALITY.doubles] > q[QUALITY.doubles]) continue;
         const after = repairMeasures(candidate);
-        if (Object.keys(before.counts).some(k => after.counts[k] > before.counts[k]) ||
+        // Only the paired extensions may trade longer duties for a full
+        // shift of OT savings and a lower individual peak.
+        if (stays && (ot - score[QUALITY.overtime] < SHIFT_HOURS || score[QUALITY.doubles] ||
+            after.counts.maxOvertime >= before.counts.maxOvertime)) continue;
+        // Bound the audited trade-off to four extra long duties and 12 recovery points.
+        if (score[QUALITY.recovery] > q[QUALITY.recovery] + (stays ? 12 : 0)) continue;
+        if (Object.keys(before.counts).some(k => after.counts[k] > before.counts[k] + (stays && k === "long" ? 4 : 0)) ||
             [...before.rested].some(id => !after.rested.has(id))) continue;
         if (lockedDutyIssues(base.ns, candidate.ns, { extShifts: base.autoExtShifts, handoffs: base.handoffs },
             { extShifts: candidate.autoExtShifts, handoffs: candidate.handoffs }).length || issuesOf(candidate).some(i => i.level === "error")) continue;

@@ -292,6 +292,53 @@ test('optimizer: linked overtime saves eight hours without losing a 48-hour brea
   assert.deepEqual(locked.best.week.ns, ns);
 });
 
+test('optimizer: paired on-call extensions reduce team and peak OT without doubles', () => {
+  // Complete September week from 7C-A. Numbers follow the anonymized roster.
+  const { employees, cfg } = SCENARIOS['anon-15']();
+  const id = n => employees[n - 1].id;
+  const g = n => a(id(n)), scale = n => a(id(n), 'Scale'), sup = () => a(id(6), 'Supervisor');
+  const grid = [
+    [[scale(3), g(4), g(8)],       [g(15), g(7)],        [g(11), g(10), scale(12)]],
+    [[sup(), scale(3), g(2), g(8)], [g(7), g(15), g(5)],  [g(11), g(10), g(14)]],
+    [[sup(), scale(3), g(2), g(4)], [g(9), g(5), g(13)],  [g(11), g(10), g(14)]],
+    [[sup(), scale(3), g(9), g(4)], [g(1), g(7), g(8)],   [g(11), g(14), scale(12)]],
+    [[sup(), g(2), g(4), g(5)],     [g(7), g(15)],        [scale(12), g(8), g(14)]],
+    [[sup(), scale(3), g(4), g(2)], [g(5), g(15), g(13)], [scale(12), g(14), g(10)]],
+    [[g(2), g(8)],                 [g(15), g(5), g(7)],  [g(11), g(10), g(14)]],
+  ];
+  const ns = Object.fromEntries(grid.flatMap((row, i) => row.map((list, j) => [c.DAYS[i] + '__' + c.SHIFTS[j].id, list])));
+  const handoff = (day, n, sourceShiftId, targetShiftId, type) => ({
+    day, employeeId: id(n), hours: 4, position: n === 12 ? 'Scale' : 'Guard', sourceShiftId, targetShiftId, type,
+  });
+  const handoffs = [
+    handoff('Thursday', 12, 'third', 'second', 'early-arrival'),
+    handoff('Thursday', 2, 'first', 'second', 'late-stay'),
+    handoff('Saturday', 12, 'third', 'first', 'late-stay'),
+    handoff('Saturday', 5, 'second', 'first', 'early-arrival'),
+    handoff('Sunday', 4, 'first', 'second', 'late-stay'),
+    handoff('Sunday', 12, 'third', 'second', 'early-arrival'),
+  ];
+  const initial = { ns, handoffs, autoExtShifts: [] };
+  const searchInput = { employees, cfg, weekStart: '2026-09-06' };
+  const repair = () => run(c.createScheduleOptimizer(c.hydrateOptimizerConfig({
+    initial, searchInput, globalSearch: false, maxIterations: 1, budgets: { regionNodes: [1] },
+  })));
+  const result = repair(), { week, quality } = result.best;
+  const metrics = w => require('./tools/bench-scheduler').weekMetrics(c, employees, w);
+  const before = metrics(initial), after = metrics(week);
+  assert.deepEqual([before.totalOT, before.maxOT, before.longDuties], [24, 8, 6]);
+  assert.deepEqual([after.totalOT, after.maxOT, after.longDuties], [16, 4, 10]);
+  assert.deepEqual([after.doubles, after.shortTurnarounds, after.restDeficitHours, after.no48hBreak], [0, 4, 16, 6]);
+  assert.equal(quality[c.QUALITY.recovery], 56);
+  assert(result.best.complete && !result.best.errors && result.regionNodes <= 201);
+  assert.deepEqual(week.handoffs.filter(h => h.employeeId === id(9)).map(h => h.day), ['Tuesday', 'Wednesday']);
+  assert(![...Object.values(week.ns).flat(), ...week.handoffs].some(r => r.locked));
+  ns.Tuesday__second.find(r => r.employeeId === id(9)).locked = true;
+  const locked = repair();
+  assert.deepEqual(locked.best.week.ns, ns);
+  assert.deepEqual(locked.best.week.handoffs, handoffs);
+});
+
 test('optimizer: a week whose overtime equals the floor is proven best without exhausting the search', () => {
   const roster = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'roster-2026-10-15.json'), 'utf8'));
   const week = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'roster-2026-10-15-week-48h.json'), 'utf8'));
