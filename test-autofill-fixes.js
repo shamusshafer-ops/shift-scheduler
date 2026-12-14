@@ -105,7 +105,7 @@ test('AutoFill starts each run with the same seeds and gives retries different s
   assert.equal(first[0],core.DEFAULT_AUTOFILL_SEED);
 });
 
-test('autofill runs in short slices so the page and Cancel stay responsive, with unchanged results', () => {
+test('sliced autofill yields with the same search result as synchronous autofill', () => {
   const steps = core.buildAutoFillSteps;
   assert.equal(typeof steps, 'function');
   const roster = ['a','b','c','d','e','f','g','h','i','j','k','l'].map(id => E(id, ['Guard','Scale','Medical']));
@@ -124,6 +124,67 @@ test('autofill runs in short slices so the page and Cancel stay responsive, with
   assert.equal(sliced.searchInfo.nodes, whole.searchInfo.nodes);
   assert.equal(sliced.searchInfo.termination, whole.searchInfo.termination);
   assert.deepEqual(sliced.schedule, whole.schedule, 'identical result');
-  const tick = html.slice(html.indexOf('    const tick = () => {'), html.indexOf('    const tick = () => {') + 2500);
-  assert(tick.includes('const sliceEnd = Date.now() + 40;') && tick.includes('if (!step.done) { setTimeout(tick, 0); return; }'));
+});
+
+// Run the browser's Autofill tick with a fake clock and timer queue. Each
+// search step consumes 5 ms, so no assertion depends on machine speed.
+function autofillTickHarness(deadline) {
+  const runStart = html.indexOf('  const runAutoFill = useCallback(');
+  assert.notEqual(runStart, -1, 'locate the browser Autofill callback');
+  const start = html.indexOf('    const tick = () => {', runStart);
+  const close = '\n    };';
+  const end = html.indexOf(close, start);
+  assert(start !== -1 && end > start, 'locate the browser Autofill tick');
+  let elapsed = 0, attempts = 0;
+  const timers = [], runningStates = [], progress = [], commits = [];
+  const cancel = {current:false};
+  const scope = {
+    deadline, Date:{now:() => elapsed},
+    setTimeout:callback => timers.push(callback),
+    attemptSteps:function* () {
+      attempts++;
+      for (let i = 0; i < 20; i++) { elapsed += 5; yield; }
+      return {errors:0};
+    },
+    autoFillCancelRef:cancel, autoFillUseBestRef:{current:false},
+    setAutoFillRunning:value => runningStates.push(value),
+    setAutoFillProgress:value => progress.push(value),
+    commit:value => commits.push(value),
+  };
+  const makeTick = new Function(...Object.keys(scope),
+    'let post = null, running = null, best = null, attemptNum = 0;\n' + html.slice(start,end + close.length) + '\nreturn tick;');
+  const tick = makeTick(...Object.values(scope));
+  return {tick, timers, runningStates, progress, commits, cancel, elapsed:() => elapsed, attempts:() => attempts};
+}
+
+test('the browser Autofill tick yields and honors Cancel before resuming', () => {
+  const app = autofillTickHarness(1000);
+  app.tick();
+  assert.equal(app.elapsed(), 40, 'one tick stops at the slice budget');
+  assert.equal(app.timers.length, 1, 'unfinished work is queued for another browser turn');
+  app.timers.shift()();
+  assert.equal(app.elapsed(), 80, 'the next tick resumes unfinished work');
+  assert.equal(app.attempts(), 1, 'yielding did not restart the search');
+  assert.equal(app.timers.length, 1);
+  app.cancel.current = true;
+  app.timers.shift()();
+  assert.equal(app.elapsed(), 80, 'Cancel stops work before the next search step');
+  assert.equal(app.timers.length, 0);
+  assert.deepEqual(app.runningStates, [false]);
+  assert.deepEqual(app.progress, [null]);
+  assert.deepEqual(app.commits, []);
+});
+
+test('the browser Autofill tick stops at the deadline even inside a slice', () => {
+  const app = autofillTickHarness(25);
+  app.tick();
+  assert.equal(app.elapsed(), 25, 'the search deadline caps the current slice');
+  assert.equal(app.timers.length, 1);
+  app.timers.shift()();
+  assert.equal(app.elapsed(), 25, 'no work runs past the deadline');
+  assert.equal(app.timers.length, 0);
+  assert.deepEqual(app.runningStates, [false]);
+  assert.equal(app.progress.length, 1);
+  assert.equal(app.progress[0].stopReason, 'time-limit');
+  assert.deepEqual(app.commits, [], 'an unfinished attempt is not committed');
 });
