@@ -2944,6 +2944,155 @@ function preferenceFairnessCost(emp,schedule,extShifts,handoffs,fairnessHistory=
   return current.penaltyHours*weight;
 }
 
+// Manager-initiated comparison only. Never feed extra OT back into AutoFill's
+// incumbent or change the draft while looking for alternatives.
+function* preferenceTradeoffSteps(input, context) {
+  const { source, accountingRoster: roster = source, cfg = {}, empTimeOffDays, ptoHoursByEmployee = {},
+    enrichedPatterns = {}, fairnessHistory = {}, validateSchedule } = context;
+  const { ns, autoExtShifts: exts = [], handoffs = [] } = input;
+  const options = { empTimeOffDays, ptoHoursByEmployee, empPatterns: enrichedPatterns, fairnessHistory };
+  const policy = { ...options, extShifts: exts, handoffs };
+  const score = schedule => scheduleQuality({ ns: schedule, autoExtShifts: exts, handoffs }, roster, cfg, options);
+  const valid = schedule => !validateSchedule(schedule, exts, roster, handoffs).some(i => i.level === "error");
+  const q = QUALITY, base = score(ns);
+  if (base[q.hard] || base[q.coverage] || base[q.shortfall] || !valid(ns))
+    return { invalid: true, choices: [] };
+  const active = new Map(source.filter(e => !e.inTraining).map(e => [e.id, e]));
+  const hours = (e, schedule) => weeklyEmployeeHours(e, schedule, exts, handoffs, ptoHoursByEmployee);
+  const before = new Map(source.map(e => [e.id, hours(e, ns)]));
+  const spans = collectCoverageIntervals(ns, exts, handoffs);
+  const duties = [];
+  for (const {day, shiftId} of ALL_SLOTS) {
+    const key = cellKey(day, shiftId), span = shiftInterval(day, shiftId);
+    for (const row of ns[key] || []) {
+      const emp = active.get(row.employeeId);
+      if (!emp || row.locked || row.waiver || row.position === "Supervisor") continue;
+      if (!spans.some(i => i.employeeId === emp.id && i.source === "regular" && i.start === span.start)) continue;
+      if (handoffs.some(h => h.employeeId === emp.id && handoffSourceSpan(h)?.start === span.start)) continue;
+      duties.push({ day, shiftId, key, row, emp, span, costs:new Map() });
+    }
+  }
+  // Each movable duty is a regular shift. Score just its preference segments
+  // to discard unhelpful moves before checking the entire week.
+  const cost = (d, e) => {
+    if (!d.costs.has(e)) d.costs.set(e, preferenceFairnessCost(e, { [d.key]: [{employeeId:e.id, position:d.row.position}] },
+      [], [], fairnessHistory, empTimeOffDays));
+    return d.costs.get(e);
+  };
+  // Keep both trade-offs at a given OT total. Dropping someone's last
+  // shift can remove their preference penalty without meeting their request.
+  const keepsWork = new Map(), losesWork = new Map();
+  const conflicts = (e, d) => {
+    const preferred = dayPreferredShifts(e, d.day, empTimeOffDays), reasons = [];
+    if (e.preferredDaysOff?.includes(d.day)) reasons.push("requested the day off");
+    if (preferred.length && !preferred.includes(d.shiftId)) reasons.push("prefers " + preferred.join(" or ") + " shift");
+    return reasons.join(", ");
+  };
+  const role = (e, d) => [d.row.position, ...POSITIONS].find(p => canFillPos(e, p, d.day));
+  for (const d of duties) {
+    d.eligible = new Set([...active.values()].filter(e => role(e, d) &&
+      canWorkShiftOnDay(e, d.day, d.shiftId, empTimeOffDays) &&
+      !spans.some(i => i.employeeId === e.id && intervalsOverlap(i, d.span))));
+  }
+  const accepts = (e, d) => d.eligible.has(e);
+  const canAdd = e => before.get(e.id).workedHours + SHIFT_HOURS <= weeklyHourCeiling(e, cfg);
+  const canGive = e => {
+    const h = before.get(e.id);
+    return h.workedHours - SHIFT_HOURS >= h.requiredWorkHours;
+  };
+  function consider(moves) {
+    const next = { ...ns };
+    for (const [d, e] of moves)
+      next[d.key] = ns[d.key].map(row => row === d.row ? { employeeId:e.id, position:role(e, d) } : row);
+    if (orphanedHandoffs(next, exts, handoffs).length || lockedDutyIssues(ns, next, policy).length) return;
+    const people = [...new Set(moves.flatMap(([d, e]) => [d.emp, e]))];
+    if (people.some(e => employeePolicyIssues(e, next, cfg, policy).length)) return;
+    const quality = score(next), extra = quality[q.overtime] - base[q.overtime];
+    if (extra > SHIFT_HOURS || quality[q.preferences] >= base[q.preferences] ||
+        [q.hard, q.coverage, q.shortfall, q.supervisorExtensions, q.noDayOff, q.doubles].some(k => quality[k] > base[k])) return;
+    const rank = [quality[q.preferences], quality[q.spread], quality[q.recovery], quality[q.pattern], quality[q.transitions]];
+    const losesAll = people.some(e => before.get(e.id).workedHours > 0 && hours(e, next).workedHours === 0);
+    const best = losesAll ? losesWork : keepsWork;
+    const previous = best.get(extra);
+    if ((previous && compareScheduleQuality(rank, previous.rank) >= 0) || !valid(next)) return;
+    const assignLog = { ...input.assignLog };
+    const changes = moves.map(([d, e]) => {
+      delete assignLog[d.key + "__" + d.emp.id];
+      assignLog[d.key + "__" + e.id] = { phase:"Preference review", reason:"Manager selected a lower preference penalty" };
+      return { day:d.day, shift:d.shiftId, from:d.emp.name, to:e.name, role:role(e, d),
+        relieved:conflicts(d.emp, d), added:conflicts(e, d) };
+    });
+    const affected = people.map(e => {
+      const after = hours(e, next);
+      const penalty = schedule => preferenceBurden(e, schedule, exts, handoffs, empTimeOffDays).penaltyHours;
+      return { name:e.name, before:before.get(e.id).workedHours, after:after.workedHours,
+        ot:after.overtimeHours, wantsOT:effectiveOvertimePref(e, cfg) === "preferred",
+        penaltyBefore:penalty(ns), penaltyAfter:penalty(next) };
+    });
+    const week = { ...input, ns:next, assignLog };
+    best.set(extra, { rank, extra, losesAll, quality, changes, affected, week, details:weekComparisonDetails(week, roster, cfg, options) });
+  }
+  for (const [index, d] of duties.entries()) {
+    yield;
+    const old = cost(d, d.emp);
+    if (old && canGive(d.emp)) {
+      for (const e of active.values()) {
+        if (e === d.emp || !canAdd(e) || !accepts(e, d) || cost(d, e) >= old) continue;
+        yield;
+        consider([[d, e]]);
+      }
+    }
+    for (const [j, other] of duties.entries()) {
+      if (other.emp === d.emp || other.key === d.key || !accepts(other.emp, d)) continue;
+      const otherCost = cost(other, other.emp);
+      const gain = old + otherCost - cost(d, other.emp);
+      if (gain <= 0) continue;
+      if (j > index && accepts(d.emp, other) && cost(other, d.emp) < gain) {
+        yield;
+        consider([[d, other.emp], [other, d.emp]]);
+      }
+      // A full-timer on exactly 40 hours can trade an unwanted shift for
+      // another duty if a third person takes the released shift.
+      if (canGive(d.emp) && otherCost) for (const e of active.values()) {
+        if (e === d.emp || e === other.emp || !canAdd(e) || !accepts(e, other) || cost(other, e) >= gain) continue;
+        yield;
+        consider([[d, other.emp], [other, e]]);
+      }
+    }
+  }
+  // A cheaper option dominates only if it also preserves at least as many
+  // people's work. These transfers can leave at most one person with no hours.
+  const alternatives = () => {
+    const sorted = [...keepsWork.values(), ...losesWork.values()].sort((a,b) =>
+      a.extra - b.extra || Number(a.losesAll) - Number(b.losesAll));
+    return sorted.filter((choice,i) => !sorted.slice(0,i).some(other =>
+      (!other.losesAll || choice.losesAll) && other.quality[q.preferences] <= choice.quality[q.preferences]));
+  };
+  if (alternatives().some(choice => choice.losesAll)) {
+    // Try a third linked transfer to keep everyone working. The first two
+    // recipients must accept their new shifts without a preference conflict.
+    const unwanted = duties.filter(d => cost(d, d.emp) > 0);
+    for (const first of duties) {
+      if (!canGive(first.emp) || before.get(first.emp.id).workedHours <= SHIFT_HOURS) continue;
+      for (const second of duties) {
+        if (first.key === second.key || !accepts(second.emp, first) || cost(first, second.emp)) continue;
+        yield;
+        for (const last of unwanted) {
+          if (last.key === first.key || last.key === second.key || last.emp === first.emp ||
+              !accepts(last.emp, second) || cost(second, last.emp)) continue;
+          for (const e of last.eligible) {
+            if (e === first.emp || e === second.emp || !canAdd(e) || cost(last, e) >= cost(last, last.emp)) continue;
+            yield;
+            consider([[first, second.emp], [second, last.emp], [last, e]]);
+          }
+        }
+      }
+    }
+  }
+  const choices = alternatives();
+  return { base, choices, details:weekComparisonDetails(input, roster, cfg, options) };
+}
+
 // Safe preference swaps: keep everyone's duties/hours, per-slot coverage and all locks.
 function improveSchedulePreferences(input,context) {
   const {source,accountingRoster=source,cfg={},fairnessHistory={},ptoHoursByEmployee={},empTimeOffDays,enrichedPatterns={},creditHourLimits}=context;
@@ -10134,7 +10283,83 @@ function ExtShiftApprovalModal({ suggestions, onApprove, onCancel }) {
   );
 }
 
-function OvertimeModal({ items, onApprove, onCancel, busy=false }) {
+function PreferenceReview({ search, onClose, onChoose }) {
+  const [result, setResult] = useState(null);
+  const [selected, setSelected] = useState(0);
+  useEffect(() => {
+    let timer;
+    const tick = () => {
+      const end = Date.now() + 25;
+      try {
+        do {
+          const step = search.next();
+          if (step.done) { setResult(step.value); return; }
+        } while (Date.now() < end);
+        timer = setTimeout(tick, 0);
+      } catch (error) { setResult({ error:error.message }); }
+    };
+    timer = setTimeout(tick, 0);
+    return () => clearTimeout(timer);
+  }, [search]);
+  const fmt = n => Math.round(n * 10) / 10;
+  const base = result?.base;
+  return (
+    <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,.65)",zIndex:1000,display:"grid",placeItems:"center",padding:16}}>
+      <section role="dialog" aria-modal="true" aria-label="Compare preferences and overtime"
+        style={{width:"min(620px, 94vw)",maxHeight:"90vh",overflowY:"auto",padding:20,background:"var(--ss-surface)",color:"var(--ss-text)",borderRadius:10,fontSize:13,lineHeight:1.5}}>
+        <h2 style={{fontSize:18,margin:0}}>Compare preferences &amp; OT</h2>
+        {!result ? <p role="status">Checking swaps and reassignments…</p>
+          : result.error ? <p role="alert">Comparison stopped. {result.error}</p>
+          : result.invalid ? <p>Resolve coverage, full-time hours and validation errors before comparing this draft.</p>
+          : <>
+            <p>Current draft · <strong>{base[QUALITY.overtime]}h team OT</strong> · {fmt(base[QUALITY.preferences])} preference points</p>
+            <p>Lower scores mean fewer conflicts with shift and day-off requests, weighted by preference strength and past weeks. Removing work can also lower the score.</p>
+            {!result.choices.length && <p>No improvement found within this search and its {SHIFT_HOURS}h extra team OT limit.</p>}
+            {result.choices.length > 1 && <div role="group" aria-label="Preference options" style={{display:"flex",flexWrap:"wrap",gap:8,marginBottom:12}}>
+              {result.choices.map((choice,i) => (
+                <button key={i} type="button" aria-pressed={i===selected} onClick={()=>setSelected(i)}
+                  style={{flex:"1 1 190px",padding:10,textAlign:"left",cursor:"pointer",font:"inherit",borderRadius:6,
+                    color:"var(--ss-text)",background:i===selected?"var(--ss-accent-0a)":"var(--ss-surface)",
+                    border:"2px solid "+(i===selected?"var(--ss-accent)":"var(--ss-border)")}}>
+                  <strong>{choice.quality[QUALITY.overtime]}h OT · {fmt(choice.quality[QUALITY.preferences])} points</strong>
+                  <div>{choice.losesAll ? "One person loses all shifts" : "Everyone keeps work"}</div>
+                </button>
+              ))}
+            </div>}
+            {result.choices.slice(selected,selected+1).map(choice => {
+              const q = choice.quality;
+              const lost = choice.affected.find(a => a.before > 0 && !a.after);
+              return <div key={selected} style={{background:"var(--ss-surface-alt)",border:"1px solid var(--ss-border)",borderRadius:8,padding:14,marginBottom:12}}>
+                <strong>{q[QUALITY.overtime]}h team OT ({choice.extra > 0 ? "+" : ""}{choice.extra}h) · {fmt(q[QUALITY.preferences])} preference points</strong>
+                {lost && <div style={{color:"var(--ss-warning-readable)",fontWeight:700}}>{lost.name} would lose all {lost.before}h of work this week.</div>}
+                <div>Highest individual OT {result.details.maxOvertime}h → {choice.details.maxOvertime}h</div>
+                <div>OT assigned to people who didn’t request it {result.details.overtimeOther}h → {choice.details.overtimeOther}h</div>
+                <div>Breaks under 16h {result.details.quickTurnarounds} → {choice.details.quickTurnarounds} · People without a known 48h break {result.details.withoutKnown48hBreak} → {choice.details.withoutKnown48hBreak}</div>
+                <ul style={{paddingLeft:18}}>{choice.changes.map((m,i) =>
+                  <li key={i}>{m.day} {m.shift} shift · {m.from} → {m.to} ({m.role})
+                    {m.relieved && <div>{m.from} {m.relieved}.</div>}
+                    {m.added && <div>{m.to} {m.added}.</div>}
+                  </li>)}</ul>
+                {choice.affected.map((a,i) =>
+                  <div key={i} style={{padding:"6px 0",borderTop:"1px solid var(--ss-border)"}}>
+                    <strong>{a.name}</strong> · {a.before}h → {a.after}h worked
+                    {a.after === 0 && <strong> · Loses all shifts</strong>}
+                    {a.ot > 0 && <span> · {a.ot}h OT ({a.wantsOT ? "requested" : "not requested"})</span>}
+                    <div>Preference points before history weighting {fmt(a.penaltyBefore)} → {fmt(a.penaltyAfter)}</div>
+                  </div>)}
+                <button className="ss-btn ss-btn-md ss-btn-primary" onClick={()=>onChoose(choice)}>
+                  {q[QUALITY.overtime] > 0 ? "Review overtime" : "Apply this option"}
+                </button>
+              </div>;
+            })}
+          </>}
+        <button className="ss-btn ss-btn-md ss-btn-secondary" onClick={onClose}>Keep current draft</button>
+      </section>
+    </div>
+  );
+}
+
+function OvertimeModal({ items, onApprove, onCancel, busy=false, preferenceReview }) {
   const t = useTheme();
   const [approved, setApproved] = useState({});
   const [actor,setActor] = useState("");
@@ -10153,7 +10378,9 @@ function OvertimeModal({ items, onApprove, onCancel, busy=false }) {
           </div>
           <label style={{display:"block",marginBottom:10}}>Approving manager <input value={actor} maxLength={120} disabled={busy} onChange={e=>setActor(e.target.value)}/></label>
           <p style={{margin:0,fontSize:12,color:"var(--ss-text-muted)"}}>
-            These employees exceed 40 hours of work plus approved PTO. Check each overtime allowance you approve. Unchecked employees stay within 40 hours; the scheduler will try to replace the denied work. Cancel keeps your current schedule unchanged.
+            {preferenceReview
+              ? `Preference option · ${preferenceReview.before}h → ${preferenceReview.after}h team OT. ${preferenceReview.summary} Approve every allowance to apply this exact option. Leaving any unchecked keeps the current draft.`
+              : "These employees exceed 40 hours of work plus approved PTO. Check each overtime allowance you approve. Unchecked employees stay within 40 hours; the scheduler will try to replace the denied work. Cancel keeps your current schedule unchanged."}
           </p>
           <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginTop:10,fontSize:11,color:"var(--ss-text-dim)"}}>
             <span>{Object.values(approved).filter(Boolean).length} of {items.length} approved</span>
@@ -15559,6 +15786,7 @@ function ScheduleGrid({ onOpenTestModal, searchLimits }) {
   const [hoverPickEmp,     setHoverPickEmp]     = useState(null); // employee hovered in EmpPicker list
   const [dragBarOpen,      setDragBarOpen]      = useState(true);
   const [pendingProposal, setPendingProposal] = useState(null);
+  const [preferenceSearch, setPreferenceSearch] = useState(null);
   const overtimeItems = pendingProposal?.reviewItems || null;
   const [supervisorItems,  setSupervisorItems] = useState(null);
   const [showCopyModal,    setShowCopyModal]   = useState(false);
@@ -15781,7 +16009,7 @@ function ScheduleGrid({ onOpenTestModal, searchLimits }) {
   const currentPublished=publicationStore?.loaded && [...publicationStore.data.publications].reverse().find(r=>r.stamp===publicationStamp(publicationInput) && publicationRecordValid(r,publicationStore.data.approvals));
   const overtimeInputRef = useRef(null);
   const liveInputStamp = overtimeInputStamp({ weekStart, schedule, extShifts, handoffs, employees,
-    cfg, empPatterns, timeOffReqs, history, afExclude, swingDesig, trainingBlocks, fairnessHistory });
+    cfg, empPatterns, timeOffReqs, history, afExclude, swingDesig, trainingBlocks, fairnessHistory, ...weekAvailabilityField(weekAvailability) });
   overtimeInputRef.current=liveInputStamp;
   // Only the part of history that changes this week's rules (last week's
   // carry-in) belongs here; the current week's own autosave must not mark
@@ -16734,6 +16962,34 @@ function ScheduleGrid({ onOpenTestModal, searchLimits }) {
     if(reviewItems.length) setPendingProposal(proposal);else commitScheduleProposal(proposal);
   };
 
+  const comparePreferences = () => {
+    if (isReadOnly || !generationInputsReady || autoFillRunning || pendingProposal || publicationStore.busy) return;
+    const input = { ns:schedule, autoExtShifts:extShifts || [], handoffs:handoffs || [], usedPatterns:empPatterns,
+      assignLog, baseStamp:overtimeInputRef.current };
+    setPreferenceSearch(preferenceTradeoffSteps(input, {
+      source:employees.filter(e => !(afExclude || []).includes(e.id)), accountingRoster:employees, cfg,
+      empTimeOffDays, ptoHoursByEmployee, enrichedPatterns:policyOptions.empPatterns, fairnessHistory, validateSchedule
+    }));
+  };
+  const choosePreferenceOption = ({week, quality, extra, affected}) => {
+    setPreferenceSearch(null);
+    if (isReadOnly || !generationInputsReady || autoFillRunning || pendingProposal || publicationStore.busy) return;
+    if (!proposalIsCurrent(week)) { discardStaleProposal(); return; }
+    if (validateSchedule(week.ns, week.autoExtShifts, employees, week.handoffs).some(i => i.level === "error")) {
+      showAlert({title:"Review needed",message:"This option failed validation. The current draft is unchanged.",variant:"warning"});
+      return;
+    }
+    const reviewItems = overtimeReviewItems(employees, {schedule,extShifts,handoffs}, week, cfg, ptoHoursByEmployee);
+    const after = quality[QUALITY.overtime];
+    const lost = affected.find(a => a.before > 0 && !a.after);
+    const summary = Math.round(quality[QUALITY.preferences] * 10) / 10 + " preference points. " +
+      (lost ? lost.name + " loses all " + lost.before + "h of work." : "Everyone who had work keeps at least one duty.");
+    const proposal = makeOvertimeProposal({ ...week, reviewItems, preferenceReview:{ before:after-extra, after, summary },
+      manual:true, overtimeIds:reviewItems.map(i=>i.emp.id) }, week.baseStamp);
+    if (reviewItems.length) setPendingProposal(proposal);
+    else commitScheduleProposal(proposal);
+  };
+
   const handleOvertimeApproval = async (approved,actor) => {
     if (!pendingProposal || publicationStore.busy) return;
     if (!proposalIsCurrent(pendingProposal)) { discardStaleProposal(); return; }
@@ -16891,7 +17147,8 @@ function ScheduleGrid({ onOpenTestModal, searchLimits }) {
 
   return (
     <>
-      {overtimeItems&&<OvertimeModal items={overtimeItems} busy={publicationStore.busy} onApprove={handleOvertimeApproval} onCancel={() => setPendingProposal(null)}/>}
+      {preferenceSearch && <PreferenceReview search={preferenceSearch} onClose={()=>setPreferenceSearch(null)} onChoose={choosePreferenceOption}/>}
+      {overtimeItems&&<OvertimeModal items={overtimeItems} preferenceReview={pendingProposal.preferenceReview} busy={publicationStore.busy} onApprove={handleOvertimeApproval} onCancel={() => setPendingProposal(null)}/>}
 
       {showExcelPreview && (
         <ExcelPreviewModal snapshot={viewSnapshot}
@@ -17895,6 +18152,8 @@ function ScheduleGrid({ onOpenTestModal, searchLimits }) {
           {mobileView&&weekActions}
           <button onClick={runTargetedRepair} disabled={!generationInputsReady || autoFillRunning || !!pendingProposal} className="ss-btn ss-btn-md ss-btn-secondary">Repair current draft</button>
           <button onClick={runPreferenceImprovement} disabled={!generationInputsReady || autoFillRunning || !!pendingProposal} className="ss-btn ss-btn-md ss-btn-secondary">Improve preferences</button>
+          <button onClick={comparePreferences} disabled={!generationInputsReady || autoFillRunning || !!pendingProposal || publicationStore.busy}
+            title="Compare shift and day-off requests with up to 8 extra hours of team overtime" className="ss-btn ss-btn-md ss-btn-secondary">Compare preferences &amp; OT</button>
           <button disabled={hasDutyLocks(schedule,extShifts || [],handoffs || [])} title="Unlock duties before clearing this draft" onClick={()=>{pushUndo();resetWeekDraft();setEmpPatterns({});setScheduleIssues(null);setScheduleStale(false);}} className="ss-btn ss-btn-md ss-btn-danger">{Icon("trash-2", {size:13, color:"var(--ss-danger)"})} Clear</button>
           <button onClick={()=>setManualPairDay(DAYS[1])}
             title="Pair two employees for 12-hour Day/Night shifts"

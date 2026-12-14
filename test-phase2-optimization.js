@@ -333,6 +333,35 @@ test('optimizer: paired on-call extensions reduce team and peak OT without doubl
   assert(result.best.complete && !result.best.errors && result.regionNodes <= 201);
   assert.deepEqual(week.handoffs.filter(h => h.employeeId === id(9)).map(h => h.day), ['Tuesday', 'Wednesday']);
   assert(![...Object.values(week.ns).flat(), ...week.handoffs].some(r => r.locked));
+  // The extra-OT alternative is available for review only. It must never
+  // replace the optimizer's 16h result or mutate its paired extensions.
+  const ctx = c.hydrateOptimizerConfig({searchInput}).context;
+  const review = c.preferenceTradeoffSteps(week, ctx);
+  let step;
+  do { step = review.next(); } while (!step.done);
+  const { base, choices } = step.value;
+  const [retained, option] = choices;
+  assert.deepEqual(choices.map(x => [x.extra, x.losesAll, x.quality[c.QUALITY.preferences]]),
+    [[8, false, 76], [8, true, 68]]);
+  assert.equal(retained.changes.length, 3);
+  assert(retained.affected.every(e => e.after > 0));
+  assert(retained.affected.some(e => e.before === 16 && e.after === 8));
+  assert.equal(retained.details.maxOvertime, 8);
+  assert.deepEqual(retained.week.handoffs, week.handoffs);
+  assert.equal(ctx.validateSchedule(retained.week.ns, retained.week.autoExtShifts, employees, retained.week.handoffs)
+    .filter(i => i.level === 'error').length, 0);
+  assert.deepEqual([base[c.QUALITY.preferences], option.quality[c.QUALITY.preferences]], [84, 68]);
+  assert.deepEqual([option.extra, option.details.maxOvertime, option.details.overtimeOther], [8, 8, 24]);
+  assert.equal(option.changes.length, 2);
+  assert(option.affected.some(e => e.before === 8 && e.after === 0));
+  assert.deepEqual(option.week.handoffs, week.handoffs);
+  assert.deepEqual(metrics(week), after);
+  assert.equal(ctx.validateSchedule(option.week.ns, option.week.autoExtShifts, employees, option.week.handoffs)
+    .filter(i => i.level === 'error').length, 0);
+  const capped = {...searchInput, cfg:{...cfg, maxOvertimeHours:4}};
+  const restricted = c.preferenceTradeoffSteps(week, c.hydrateOptimizerConfig({searchInput:capped}).context);
+  do { step = restricted.next(); } while (!step.done);
+  assert.deepEqual(step.value.choices, [], 'the extra transfer cannot bypass a four-hour cap');
   ns.Tuesday__second.find(r => r.employeeId === id(9)).locked = true;
   const locked = repair();
   assert.deepEqual(locked.best.week.ns, ns);

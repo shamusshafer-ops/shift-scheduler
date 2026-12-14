@@ -20,6 +20,55 @@ const proposal=s=>({ns:s.schedule,autoExtShifts:s.extShifts,handoffs:s.handoffs,
 const validate=(s,x,e,h)=>[...c.validateCoverage(s,e,x,h),...c.validateAssignmentPolicy(s,e,cfg,{extShifts:x,handoffs:h})];
 const context=s=>({source:s.employees,accountingRoster:s.employees,cfg,validateSchedule:validate});
 const publish=s=>createPublicationRecord(s,[],'Manager',{priorWeekConfirmed:true});
+function tradeoffFixture() {
+ const s=fixture(),taker=s.employees[0],giver=s.employees[3];
+ Object.assign(taker,{overtimePref:'preferred',availableDaysOfWeek:null,maxShiftsPerWeek:null});
+ for(const day of ['Wednesday','Thursday']) s.schedule[cellKey(day,'first')][0].employeeId=taker.id;
+ giver.availableDaysOfWeek=['Friday','Saturday'];
+ giver.preferredDaysOff=['Saturday'];
+ return {s,taker,giver};
+}
+function compareDraft(s,source=s.employees) {
+ const ctx=c.hydrateOptimizerConfig({searchInput:{...s,cfg:s.cfg}}).context;
+ const steps=c.preferenceTradeoffSteps({...proposal(s),baseStamp:'current'},{...ctx,source});
+ let r; do {r=steps.next();} while(!r.done);
+ return r.value;
+}
+test('preference comparison only suggests extra OT when it beats the cheaper options',()=>{
+ const {s,taker,giver}=tradeoffFixture(),original=clone(s);
+ const result=compareDraft(s);
+ assert.deepEqual(s,original);
+ assert.deepEqual(result.choices.map(x=>x.extra),[8]);
+ const [option]=result.choices;
+ assert.equal(result.base[c.QUALITY.preferences],8);
+ assert.equal(option.quality[c.QUALITY.preferences],0);
+ assert.equal(option.week.ns.Saturday__first[0].employeeId,taker.id);
+ assert.equal(option.affected.find(e=>e.name===taker.name).ot,8);
+ assert.equal(option.affected.find(e=>e.name===giver.name).after,8);
+ const spare={...taker,id:'spare',name:'Spare',employmentType:'on-call'};
+ s.employees.push(spare);
+ assert.deepEqual(compareDraft(s).choices.map(x=>x.extra),[0]);
+ // A cheaper partial improvement and a costlier full improvement both
+ // deserve review when the giver has the stronger Saturday request.
+ giver.prefStrength={daysOff:2};
+ spare.preferredDaysOff=['Saturday'];
+ const options=compareDraft(s).choices;
+ assert.deepEqual(options.map(x=>[x.extra,x.quality[c.QUALITY.preferences]]),[[0,8],[8,0]]);
+ assert.equal(options[0].changes[0].added,'requested the day off');
+});
+test('preference comparison respects exclusions, locked work, caps, No OT, unavailable days and full coverage',()=>{
+ for(const reason of ['excluded','lock','cap','blocked','unavailable','gap']){
+  const {s,taker}=tradeoffFixture();
+  if(reason==='lock')s.schedule.Saturday__first[0].locked=true;
+  if(reason==='cap')s.cfg.maxOvertimeHours=4;
+  if(reason==='blocked')taker.overtimePref='blocked';
+  if(reason==='unavailable')taker.unavailableDays=['Saturday'];
+  if(reason==='gap')s.schedule.Friday__third.pop();
+  const result=compareDraft(s,s.employees.filter(e=>reason!=='excluded'||e!==taker));
+  assert.deepEqual(result.choices,[],reason);
+  if(reason==='gap')assert(result.invalid);
+ }
+});
 test('regular locks protect employee, position, day and lock state in manual changes',()=>{
  const s=fixture();s.schedule.Sunday__first[0].locked=true;
  assert(hasDutyLocks(s.schedule));
@@ -129,6 +178,35 @@ test('hard rules, coverage and full-time hours outrank any historical preference
  const result=improveSchedulePreferences(proposal(s),ctx);assert.equal(result.preferenceInfo.transactions,0);
 });
 const html=fs.readFileSync(__dirname+'/ShiftScheduler_latest loop.html','utf8');
+test('a preference option needs explicit approval of the exact week, with no fallback on denial or stale inputs',async()=>{
+ const {s,taker}=tradeoffFixture();
+ const [choice]=compareDraft(s).choices;
+ const events=[];
+ const scope={...c,...s,afExclude:[],history:[],timeOffReqs:[],weekAvailability:null,trainingBlocks:[],
+  empPatterns:{},empTimeOffDays:new Set(),policyOptions:{},ptoHoursByEmployee:{},isReadOnly:false,
+  generationInputsReady:true,autoFillRunning:false,pendingProposal:null,
+  publicationStore:{busy:false,recordApprovals:async records=>events.push(['saved',records])},
+  validateSchedule:validate,proposalIsCurrent:p=>p.baseStamp==='current',discardStaleProposal:()=>events.push(['stale']),
+  setPreferenceSearch:()=>{},setPendingProposal:p=>events.push(['review',p]),commitScheduleProposal:p=>events.push(['commit',p]),
+  showAlert:a=>events.push(['alert',a.title])};
+ const start=html.indexOf('  const choosePreferenceOption ='),end=html.indexOf('  const suggestExtShifts',start);
+ const ui=()=>new Function(...Object.keys(scope),html.slice(start,end)+'return {choosePreferenceOption,handleOvertimeApproval};')(...Object.values(scope));
+ ui().choosePreferenceOption({...choice,week:{...choice.week,baseStamp:'old'}});
+ assert.deepEqual(events.pop(),['stale']);
+ ui().choosePreferenceOption(choice);
+ assert.deepEqual(events.map(e=>e[0]),['review']);
+ scope.pendingProposal=events.pop()[1];
+ assert.deepEqual(scope.pendingProposal.preferenceReview,{before:0,after:8,
+  summary:'0 preference points. Everyone who had work keeps at least one duty.'});
+ assert.deepEqual(scope.pendingProposal.overtimeIds,[taker.id]);
+ await ui().handleOvertimeApproval({},'Manager');
+ assert.deepEqual(events,[['review',null],['alert','Change not applied']]);
+ events.length=0;
+ await ui().handleOvertimeApproval({[taker.id]:true},'Manager');
+ assert.deepEqual(events.map(e=>e[0]),['saved','commit']);
+ assert.equal(events[0][1][0].creditLimit,48);
+ assert.deepEqual(events[1][1].ns,choice.week.ns);
+});
 test('production proposal commit rejects locked-duty removal before writes',()=>{
  const s=fixture();s.schedule.Sunday__first[0].locked=true;const changed=clone(s.schedule);changed.Sunday__first.shift();
  const events=[],scope={...c,isReadOnly:false,proposalIsCurrent:()=>true,discardStaleProposal:()=>events.push('stale'),employees:s.employees,cfg,

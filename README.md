@@ -40,6 +40,28 @@ Open `ShiftScheduler_latest loop.html` in a browser. **AUTOFILL** builds a week 
 hands it to the optimizer; **Optimize** improves the current draft. Overtime always needs a manager's approval before it is applied.
 How the optimizer works and what it proves: `docs/phase-2-optimization.md`.
 
+## Comparing employee preferences and overtime
+
+On a complete draft, choose **Compare preferences & OT** beside **Improve preferences**.
+The comparison checks swaps, single transfers and two linked transfers of
+regular shifts. If an option would remove someone's last shift, the comparison
+also tries three linked transfers to keep everyone working. It leaves locked work, excluded employees, extended duties,
+handoffs and supervisor posts in place. It considers up to eight additional
+team overtime hours per comparison, subject to the existing employee limits.
+AutoFill and Optimize keep their usual ranking.
+
+Lower preference scores mean fewer weighted hours conflicting with requested
+days off and preferred shifts. The team score also accounts for missed
+requests in prior published weeks. Review individual hours, especially when
+an employee would lose work. An alternative can be worth showing even with a
+higher score if it keeps everyone scheduled. When both options keep everyone
+working, extra overtime must improve the score to appear. The search is local
+and does not guarantee an optimal schedule.
+
+**Keep current draft** dismisses the comparison. A proposed week with any
+overtime requires a named manager to approve all allowances before it can
+replace the draft. Cancelling or declining any allowance leaves the draft intact.
+
 ## Weekly Excel Export
 The standalone app's Excel preview and `.xls` download share the same layout and
 data, laid out like the site's paper schedule: a green header with the week as

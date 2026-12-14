@@ -64,7 +64,7 @@ const exportsList = [
   "emptyWeekDraft", "validateWeekDraft", "migrateActiveWeek", "readSchedulerStorage", "writeSchedulerStorage",
   "isMissingStorageError", "runSchemaMigrations",
   "selectWeekHistory", "scheduleViewSnapshot", "makeHistoryEntry", "upsertHistoryEntry", "scheduleWeekTransition", "historyDataIssues",
-  "hasDutyLocks", "lockedDutyIssues", "preferenceBurden", "buildPreferenceHistory", "preferenceFairnessCost", "improveSchedulePreferences", "buildLockedAutoFill",
+  "hasDutyLocks", "lockedDutyIssues", "preferenceBurden", "buildPreferenceHistory", "preferenceFairnessCost", "improveSchedulePreferences", "preferenceTradeoffSteps", "buildLockedAutoFill",
   "remainingSlotCapacity", "buildCallOffList", "callOffNeeds", "callOffPosition", "compareScheduleQuality", "scheduleQuality", "SEARCH_FOCUS", "searchFocus", "focusedQuality", "WEEKS_TO_KEEP_CHOICES", "weeksToKeep", "FOUND_WEEK_SORTS", "foundWeekRank", "sortFoundWeeks", "repairScheduleCompletion", "buildCompletionDiagnostics",
   "overtimeCreditLimits", "trimOvertimeProposal", "resolveOvertimeProposal", "repairScheduleGaps",
   "overtimeLowerBound", "SEARCH_IDLE_LIMIT_MS", "rebalanceOvertime", "repairWithRelays", "relayNeighbourhood", "handoffSourceSpan", "handoffSourceDay", "handoffSourcesFor", "roleReachable", "relayGapPossible", "findFixSuggestionsSteps", "staffingInsightsSteps", "WAIVABLE_RULES", "suggestionAskText", "swingShapeAllowed", "stretchIssues", "employeeStretches", "doubleShiftCount", "handoffAllowedLikeDuty", "HANDOFF_EXT_EQUIV", "QUALITY", "employeesWithoutDayOff", "employeeDutyDays", "supervisorExtensions", "isSupervisorExtension",
